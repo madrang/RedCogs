@@ -15,7 +15,7 @@ import aiohttp
 from ...llm_chat import ChatError
 from ...tools.base import DISCORD_FILE_HOSTS, _cap
 from .audio import quote_song
-from .decisions import routing_cost_bar, select_preset
+from .decisions import PRICE_EPSILON, routing_cost_bar, select_preset, song_menu
 from .resources import EDITS_URI, IMAGES_URI, MUSIC_URI
 from .catalog import (
     VENICE_QUERY_MAX_CHARS
@@ -693,30 +693,38 @@ def _background_remove_tool() -> dict:
     }
 
 
-def _music_model_property() -> dict:
+def _music_model_property(catalog: dict = VENICE_MUSIC_MODELS) -> dict:
     """The model parameter of the song tool: the enum of the preset names and a description that names the lyrics models, the instrumental models, and the duration models."""
-    lyrics = [name for name, entry in VENICE_MUSIC_MODELS.items() if "lyrics" in entry["traits"]]
-    instrumental = [name for name, entry in VENICE_MUSIC_MODELS.items() if "instrumental" in entry["traits"]]
+    lyrics = [name for name, entry in catalog.items() if "lyrics" in entry["traits"]]
+    instrumental = [name for name, entry in catalog.items() if "instrumental" in entry["traits"]]
     duration = [
-        name for name, entry in VENICE_MUSIC_MODELS.items()
+        name for name, entry in catalog.items()
         if "duration" in VENICE_MUSIC_CONSTRAINTS.get(entry["model"], {})
     ]
     notes = [
         f"Lyrics models: {', '.join(lyrics)}."
-        , f"Instrumental models (no vocals): {', '.join(instrumental)}."
-        , f"Duration models: {', '.join(duration)}."
+      , f"Instrumental models (no vocals): {', '.join(instrumental)}."
+      , f"Duration models: {', '.join(duration)}."
     ]
     description = "The model preset name. " + " ".join(notes)
-    return {"type": "string", "enum": list(VENICE_MUSIC_MODELS), "default": next(iter(VENICE_MUSIC_MODELS)), "description": description}
+    return {"type": "string", "enum": list(catalog), "default": next(iter(catalog)), "description": description}
 
 
-def _music_tool() -> dict:
+def _music_tool(ceiling: float | None = None) -> dict:
     """The song generation flow as a native tool: one request, posted as an approval embed.
        The tool validates the request against the constraints table and prices it with the live quote endpoint.
+       The credit ratio bounds the offered models at the context start like the render tools.
+       The live quote of the request rides the live music ceiling at call time: a pricier preset or a longer song over it stays before the approval, and the refusal names what the ceiling admits.
        It then hands the request to the approval flow of the engine: the embed with the Approve and Reject buttons and the price posts to the conversation,
        and the generation runs only after the approval.
        The tool returns before the vote: the outcome arrives as a later harness turn.
        One media call serves one reply: the gate on the engine context refuses every later media call of the same reply before its request, and the descriptors never change with the gate so the prompt cache holds. The approval request claims the gate like a sent render."""
+
+    # The ceiling of the credit ratio bounds the catalog: the entries over it
+    # leave the enum and the handler walk. None serves the full catalog.
+    catalog = VENICE_MUSIC_MODELS
+    if ceiling is not None:
+        catalog = {name: entry for name, entry in VENICE_MUSIC_MODELS.items() if entry["cost"] <= ceiling}
 
     async def handler(arguments, engine):
         blocked = _gate_refusal(engine)
@@ -727,17 +735,24 @@ def _music_tool() -> dict:
             return "Error: the prompt must be a non-empty string."
         asked = str(arguments.get("model") or "").strip()
         matched = None
-        for preset_name, entry in VENICE_MUSIC_MODELS.items():
+        for preset_name, entry in catalog.items():
             # The preset name is the only handle, in any casing; a blank
-            # ask takes the first entry (the default).
+            # ask takes the first entry of the catalog (the default).
             if not asked or preset_name.lower() == asked.lower():
                 matched = (preset_name, entry)
                 break
+        if matched is None and asked:
+            # A remembered preset may sit outside the frozen descriptors:
+            # the full catalog resolves it, the live ceiling decides.
+            for preset_name, entry in VENICE_MUSIC_MODELS.items():
+                if preset_name.lower() == asked.lower():
+                    matched = (preset_name, entry)
+                    break
         if matched is None:
             # Only the curated catalog, by its preset names (a raw model id is not a name).
             return (
                 f"Error: unknown song model {asked}. "
-                f"Valid models: {', '.join(VENICE_MUSIC_MODELS)}. "
+                f"Valid models: {', '.join(catalog)}. "
                 f"The price and the dials of every model sit in the harness resource {MUSIC_URI} (read_resource, server \"harness\")."
             )
         preset_name, entry = matched
@@ -781,6 +796,17 @@ def _music_tool() -> dict:
             cost = await quote_song(engine.api_post, body)
         except ChatError as e:
             return f"Error: the song quote failed: {e}"
+        # The live ceiling bounds the price of a request without touching the
+        # frozen descriptors: the refusal carries the news and the gate stays
+        # open for a cheaper request.
+        getter = getattr(engine, "media_ceiling", None)
+        live = await getter("music") if getter is not None else None
+        if live is not None and cost > live + PRICE_EPSILON:
+            return (
+                f"Error: the song costs ${cost:.2f} on {preset_name}, over the music ceiling of ${live:.2f}: "
+                f"the bundled credit allowance runs low. Reachable now: {song_menu(live) or 'no song model'}. "
+                f"The live ceiling and the price of every model sit in the harness resource {MUSIC_URI} (read_resource, server \"harness\")."
+            )
         if engine.request_song is None:
             return "Error: the song approval is not available here."
         request = {
@@ -819,9 +845,9 @@ def _music_tool() -> dict:
             "type": "object"
             , "properties": {
                 "prompt": {"type": "string", "description": "What the song sounds like: genre, mood, instruments, tempo."}
-                , "model": _music_model_property()
+                , "model": _music_model_property(catalog)
                 , "lyrics": {"type": "string", "description": "The lyrics the model sings. Only a lyrics model accepts them."}
-                , "duration_seconds": {"type": "integer", "description": "The length of the song in seconds. Only a duration model accepts the dial."}
+                , "duration_seconds": {"type": "integer", "description": "The length of the song in seconds. Only a duration model accepts the dial. A longer song costs more."}
                 , "instrumental": {"type": "boolean", "description": "Force an instrumental track without vocals. Only a model with the dial accepts it."}
             }
             , "required": ["prompt"]

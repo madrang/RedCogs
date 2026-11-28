@@ -5,7 +5,7 @@ from pathlib import Path
 
 from AgentEliza.mcp_manager import HarnessResources
 from AgentEliza.providers.kimi_code import KimiCodeProvider
-from AgentEliza.providers.venice import VENICE_CHAT_PRESETS, VENICE_IMAGE_MODELS, VENICE_EDIT_MODELS, VeniceApiProvider
+from AgentEliza.providers.venice import VENICE_CHAT_PRESETS, VENICE_IMAGE_MODELS, VENICE_EDIT_MODELS, VENICE_MUSIC_MODELS, VeniceApiProvider
 from AgentEliza.providers.venice.resources import venice_agent_resources
 
 
@@ -92,6 +92,40 @@ def test_the_music_document_names_the_dials_of_each_model() -> None:
     text = entries_by_uri()["provider/music.md"]["build"]()
     assert "- Sonilo (sonilo-v1-1-music) — $0.25875 a song — duration 1-600 s, default 90 s" in text
     assert "MiniMax (minimax-music-v26) — $0.18 a song — lyrics to 1000 characters, force instrumental" in text
+
+
+def test_the_music_document_carries_the_live_enable_state() -> None:
+    # An unknown ratio and the healthy band keep every model enabled.
+    for ratio in (None, 1.4):
+        text = entries_by_uri({"ratio": ratio})["provider/music.md"]["build"]()
+        assert "every model stays enabled" in text
+        assert text.count("— enabled") == len(VENICE_MUSIC_MODELS)
+    # At the floor band the ceiling pins to the cheapest request: ACE-Step
+    # alone, at its shortest song.
+    text = entries_by_uri({"ratio": 0.9})["provider/music.md"]["build"]()
+    assert "a song request stays enabled at or under $0.03, and a longer song costs more" in text
+    assert (
+        "- ACE-Step (ace-step-15) — $0.03 a song — lyrics to 4096 characters, duration 60-210 s, default 60 s — "
+        "prompt limit 512 characters — enabled — reachable up to 60 s at the credit ratio"
+    ) in text
+    assert (
+        "- Sonilo (sonilo-v1-1-music) — $0.25875 a song — duration 1-600 s, default 90 s — "
+        "prompt limit 4096 characters — disabled"
+    ) in text
+    # A slide admits the presets under the ceiling and shortens the per-second dial.
+    text = entries_by_uri({"ratio": 1.1})["provider/music.md"]["build"]()
+    assert (
+        "- Sonilo (sonilo-v1-1-music) — $0.25875 a song — duration 1-600 s, default 90 s — "
+        "prompt limit 4096 characters — enabled — reachable up to 141 s at the credit ratio"
+    ) in text
+    assert (
+        "- MiniMax (minimax-music-v26) — $0.18 a song — lyrics to 1000 characters, force instrumental — "
+        "prompt limit 300 characters — enabled"
+    ) in text
+    assert (
+        "- ElevenLabs (elevenlabs-music-v2-5) — $0.69 a song — duration 3-600 s, default 60 s, force instrumental — "
+        "prompt limit 4096 characters — disabled"
+    ) in text
 
 
 def test_a_provider_without_resources_answers_an_empty_list() -> None:

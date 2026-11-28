@@ -782,9 +782,9 @@ class ChatEngine:
 
         async def media_ceiling(kind: str):
             """The live render price ceiling of the credit ratio for a media
-            catalog ("image" or "edit"), None when no ceiling holds. A model
-            over it answers the temporary-disable error at call time, long
-            after the descriptors froze their list at the context start."""
+            catalog ("image", "edit", or "music"), None when no ceiling holds.
+            A model over it answers the temporary-disable error at call time,
+            long after the descriptors froze their list at the context start."""
             if not hasattr(self.api, "media_ceilings"):
                 return None
             ceilings = await self.api.media_ceilings()

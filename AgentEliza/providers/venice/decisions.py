@@ -2,13 +2,19 @@
 # The endpoint reads a state and typed questions, and answers structured
 # judgments, not generated text.
 
+import math
+
 from .catalog import (
   JEV_MODEL_ID, VENICE_CHAT_CAPABILITIES, VENICE_CHAT_PRESETS
   , VENICE_CREDIT_GATE_BUFFER, VENICE_CREDIT_ROUTING_FLOOR
+  , VENICE_MUSIC_CONSTRAINTS, VENICE_MUSIC_LENGTH_PRICES, VENICE_MUSIC_MODELS
   , VENICE_ROUTING_COST_BAR, VENICE_ROUTING_COST_BAR_AT
   , VENICE_ROUTING_INTELLIGENCE_SPAN
   , VENICE_ROUTING_PRESSURE_MAX, VENICE_ROUTING_PRESSURE_MIN, VENICE_ROUTING_QUIRK_MALUS, VENICE_ROUTING_TRAIT_AT,
 )
+
+# A price compares against a ceiling with this tolerance: a per-second price and a live quote carry float error.
+PRICE_EPSILON = 1e-9
 
 # The answer fields a noul judgment may carry its probability under: the live
 # endpoint names probability, the rest guard a drift of the field name.
@@ -177,6 +183,41 @@ def routing_cost_bar(ratio: float | None) -> float | None:
     span = VENICE_ROUTING_COST_BAR_AT - VENICE_CREDIT_ROUTING_FLOOR
     part = (ratio - VENICE_CREDIT_ROUTING_FLOOR) / span
     return cheapest + (VENICE_ROUTING_COST_BAR - cheapest) * part
+
+
+def longest_song(model: str, ceiling: float | None) -> int | None:
+    """The longest song a model admits under a price ceiling, in seconds.
+       None answers a model without a duration dial, or a ceiling that admits no length of the model.
+       A ceiling of None, or a model without length prices, admits the longest dial value.
+    """
+    dial = VENICE_MUSIC_CONSTRAINTS.get(model, {}).get("duration")
+    if dial is None:
+        return None
+    low, high, _default = dial
+    prices = VENICE_MUSIC_LENGTH_PRICES.get(model)
+    if ceiling is None or prices is None:
+        return high
+    buckets = prices.get("buckets")
+    if buckets:
+        admitted = [length for length, price in buckets.items() if price <= ceiling + PRICE_EPSILON]
+        return max(admitted) if admitted else None
+    length = math.floor((ceiling + PRICE_EPSILON) / prices["per_second"])
+    return min(high, length) if length >= low else None
+
+
+def song_menu(ceiling: float) -> str:
+    """The presets a music ceiling admits, in catalog order.
+       A preset whose dial the ceiling shortens carries its longest song.
+    """
+    items = []
+    for name, entry in VENICE_MUSIC_MODELS.items():
+        if entry["cost"] > ceiling + PRICE_EPSILON:
+            continue
+        model = entry["model"]
+        longest = longest_song(model, ceiling)
+        shortened = longest is not None and longest != longest_song(model, None)
+        items.append(f"{name} up to {longest} s" if shortened else name)
+    return ", ".join(items)
 
 
 def _intelligence_scores() -> tuple[float, dict]:

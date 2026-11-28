@@ -30,6 +30,7 @@ from .catalog import (
   , VENICE_IMAGE_TRAIT_LABELS
   , VENICE_IMAGE_DARK_MAX
   , VENICE_MUSIC_MODELS
+  , VENICE_MUSIC_LENGTH_PRICES
   , VENICE_CHAT_CAPABILITIES
   , VENICE_CHAT_PRESETS
   , VENICE_CREDIT_ROUTING_FLOOR
@@ -42,7 +43,7 @@ from .catalog import (
   , VENICE_ROUTING_TRAIT_AT
 )
 from .credits import credit_ratio, next_refill, routing_tier
-from .decisions import activity_pick, best_value_preset, model_decision_request, routing_cost_bar, select_preset, selectable_presets, trait_strengths
+from .decisions import activity_pick, best_value_preset, longest_song, model_decision_request, routing_cost_bar, select_preset, selectable_presets, song_menu, trait_strengths
 from .moderation import _blank_check, _header_flag, _moderation_status, _refusal_error
 from .tools import (
     _search_tool

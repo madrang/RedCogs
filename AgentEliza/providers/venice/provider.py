@@ -132,7 +132,7 @@ class VeniceApiProvider(Provider):
            web_search takes the harness name, so the Venice search replaces the DuckDuckGo default while this provider is active.
            web_scrape, parse_document, generate_image, edit_image, remove_background, generate_song, and set_activity join as additions;
            the harness web_fetch keeps its place, it reads the Discord file hosts with the bot token.
-           ceilings bounds the render catalogs of the image tools by the credit ratio.
+           ceilings bounds the render catalogs of the image tools and the song catalog by the credit ratio.
         """
         return [
             analyze_image_tool(self.vision_model)
@@ -142,7 +142,7 @@ class VeniceApiProvider(Provider):
           , _image_tool((ceilings or {}).get("image"))
           , _edit_tool((ceilings or {}).get("edit"))
           , _background_remove_tool()
-          , _music_tool()
+          , _music_tool((ceilings or {}).get("music"))
           , _activity_tool()
         ]
 

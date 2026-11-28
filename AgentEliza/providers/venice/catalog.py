@@ -237,6 +237,18 @@ VENICE_MUSIC_CONSTRAINTS = {
   , "ace-step-15": {"prompt": 512, "lyrics": 4096, "duration": (60, 210, 60)}
   , "elevenlabs-music-v2-5": {"prompt": 4096, "duration": (3, 600, 60), "instrumental": True}
 }
+# The price of a song by its length on the models that price by the second (the pricing of the live list, read 2026-11-27).
+# buckets maps a length in seconds to the price of the bucket that ends there. per_second prices a length by the second.
+# A model without an entry reads its catalog cost at every length.
+# The tool prices a request through the live quote endpoint. These prices alone name the longest song a credit ceiling admits.
+VENICE_MUSIC_LENGTH_PRICES = {
+    "ace-step-15": {"buckets": {60: 0.03, 90: 0.04, 120: 0.05, 150: 0.06, 180: 0.07, 210: 0.08}}
+  , "elevenlabs-music-v2-5": {"buckets": {
+        60: 0.69, 120: 1.38, 180: 2.08, 240: 2.76, 300: 3.45
+      , 360: 4.15, 420: 4.84, 480: 5.52, 540: 6.22, 600: 6.9
+    }}
+  , "sonilo-v1-1-music": {"per_second": 0.002875}
+}
 # The answer formats of the retrieve endpoint, mapped to file extensions.
 VENICE_MUSIC_FORMATS = {"audio/mpeg": "mp3", "audio/mp3": "mp3", "audio/wav": "wav", "audio/flac": "flac", "audio/mp4": "m4a", "audio/x-m4a": "m4a"}
 # The total budget of one song generation: the queue call plus every retrieve poll.

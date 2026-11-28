@@ -9,8 +9,8 @@ from aiohttp import ClientConnectionError
 import AgentEliza.providers.venice.audio as audio_flow
 from AgentEliza.llm_chat import ChatError, MediaGate, reads_images
 from AgentEliza.providers.venice import (
-    VeniceApiProvider, VENICE_BACKGROUND_COST, VENICE_CHAT_PRESETS, VENICE_EDIT_MODELS, VENICE_FIXED_TOOLS, VENICE_IMAGE_MODELS, VENICE_ROUTING_INTELLIGENCE_SPAN, VENICE_ROUTING_QUIRK_MALUS, VENICE_ROUTING_TRAIT_AT, _activity_tool, _background_remove_tool, _edit_tool, _image_tool
-  , activity_pick, best_value_preset, model_decision_request, select_preset, selectable_presets, trait_strengths,
+    VeniceApiProvider, VENICE_BACKGROUND_COST, VENICE_CHAT_PRESETS, VENICE_EDIT_MODELS, VENICE_FIXED_TOOLS, VENICE_IMAGE_MODELS, VENICE_MUSIC_MODELS, VENICE_ROUTING_INTELLIGENCE_SPAN, VENICE_ROUTING_QUIRK_MALUS, VENICE_ROUTING_TRAIT_AT, _activity_tool, _background_remove_tool, _edit_tool, _image_tool
+  , activity_pick, best_value_preset, longest_song, model_decision_request, select_preset, selectable_presets, song_menu, trait_strengths,
 )
 from tests.AgentEliza.fakes import FakeResponse, FakeSession
 
@@ -19,6 +19,12 @@ def _ceiling_of(ceilings: dict):
     async def getter(kind):
         return ceilings.get(kind)
     return getter
+
+
+def _song_tool(ceiling: float | None = None) -> dict:
+    """The song tool of the provider, its catalog bounded by a ceiling."""
+    tools = {tool["name"]: tool for tool in VeniceApiProvider().native_tools({"music": ceiling})}
+    return tools["generate_song"]
 
 
 USAGE_ANSWER = {
@@ -582,6 +588,77 @@ async def test_the_music_tool_prices_and_hands_off_the_request() -> None:
     # The dials ride the queue body only where the model takes them.
     await entry["handler"]({"prompt": "a sad song", "model": "MiniMax", "lyrics": "oh no", "instrumental": True}, engine)
     assert quotes[1][1] == {"model": "minimax-music-v26"}
+
+
+def test_the_song_catalog_bounds_by_the_cost_ceiling() -> None:
+    # The floor band admits the cheapest request alone, a slide admits the
+    # presets under it in catalog order, and the first admitted entry is the
+    # default.
+    floor = _song_tool(0.03)["parameters"]["properties"]["model"]
+    assert floor["enum"] == ["ACE-Step"]
+    assert floor["default"] == "ACE-Step"
+    slide = _song_tool(0.2)["parameters"]["properties"]["model"]
+    assert slide["enum"] == ["Lyria", "MiniMax", "ACE-Step"]
+    assert slide["default"] == "Lyria"
+    full = _song_tool()["parameters"]["properties"]["model"]
+    assert full["enum"] == list(VENICE_MUSIC_MODELS)
+    assert full["default"] == "Sonilo"
+
+
+def test_the_song_menu_names_the_longest_admitted_song() -> None:
+    # The floor band admits the cheapest request at its shortest song.
+    assert song_menu(0.03) == "ACE-Step up to 60 s"
+    # A bucket price admits the bucket its ceiling reaches.
+    assert song_menu(0.05) == "ACE-Step up to 120 s"
+    # A per-second price admits the seconds its ceiling reaches.
+    assert song_menu(0.26) == "Sonilo up to 90 s, Lyria, MiniMax, ACE-Step"
+    # The priciest default enters at the top of the slide, at its shortest song.
+    assert song_menu(0.69) == "Sonilo up to 240 s, Seed Audio, Lyria, MiniMax, ACE-Step, ElevenLabs up to 60 s"
+    # A model without a duration dial carries no length.
+    assert longest_song("lyria-3-pro", 0.69) is None
+
+
+async def test_the_song_tool_refuses_a_request_over_the_live_ceiling() -> None:
+    quotes: list = []
+    hands: list = []
+
+    async def api_post(path, *, json_body=None, data=None, binary=False, timeout=120):
+        quotes.append(json_body)
+        # The quote prices the shortest song at 3 cents, every longer song at 4 cents.
+        return {"quote": 0.03 if json_body.get("duration_seconds", 60) <= 60 else 0.04}, {}
+
+    async def request_song(request):
+        hands.append(request)
+        return "The song request has been posted for approval."
+
+    engine = SimpleNamespace(
+        api_post=api_post, request_song=request_song, media_ceiling=_ceiling_of({"music": 0.03})
+    )
+    entry = _song_tool(0.03)
+    # The floor band admits the shortest song alone: a longer song stays
+    # before the approval, and the refusal names what the ceiling admits.
+    answer = await entry["handler"]({"prompt": "x", "duration_seconds": 90}, engine)
+    assert answer.startswith(
+        "Error: the song costs $0.04 on ACE-Step, over the music ceiling of $0.03: "
+        "the bundled credit allowance runs low. Reachable now: ACE-Step up to 60 s. "
+    )
+    assert "harness:///provider/music.md" in answer
+    assert hands == []
+    # The blank model takes the admitted default at its default length.
+    answer = await entry["handler"]({"prompt": "x"}, engine)
+    assert answer.startswith("The song request")
+    assert (hands[0]["preset"], hands[0]["cost"]) == ("ACE-Step", 0.03)
+    # A remembered preset outside the frozen list resolves through the full
+    # catalog, and the live ceiling decides.
+    engine.media_ceiling = _ceiling_of({"music": 0.2})
+    answer = await entry["handler"]({"prompt": "x", "model": "Lyria"}, engine)
+    assert answer.startswith("The song request")
+    assert hands[-1]["preset"] == "Lyria"
+    # No live ceiling admits every song.
+    engine.media_ceiling = _ceiling_of({})
+    answer = await entry["handler"]({"prompt": "x", "duration_seconds": 210}, engine)
+    assert answer.startswith("The song request")
+    assert hands[-1]["body"]["duration_seconds"] == 210
 
 
 async def test_the_music_tool_refuses_the_dials_a_model_lacks() -> None:

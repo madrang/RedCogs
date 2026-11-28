@@ -15,7 +15,7 @@ from .catalog import (
   , VENICE_MUSIC_MODELS
   , VENICE_PROMPT_MAX_CHARS
 )
-from .decisions import routing_cost_bar, selectable_presets
+from .decisions import longest_song, routing_cost_bar, selectable_presets
 
 # The uris of the four documents. The tools name them in their refusal
 # answers, so the registration and the pointers share one source.
@@ -110,14 +110,27 @@ def _render_text(ratio, catalog: dict, what: str, unit: str) -> str:
     return "\n".join(lines)
 
 
-def _music_text() -> str:
-    """The song models: price, the dials each model takes, the prompt limits."""
+def _music_text(ratio: float | None = None) -> str:
+    """The song models: price, the dials each model takes, the prompt limits,
+       the live enable state at the credit ratio of the context, and the
+       longest song the ceiling admits."""
+    costs = [entry["cost"] for entry in VENICE_MUSIC_MODELS.values()]
+    ceiling = cost_ceiling(ratio, min(costs), max(costs))
     lines = [
         "# The song models of Venice"
       , ""
       , "The cost is the price of the default request of the model. A request posts for approval first, the price rides the approval embed."
       , ""
     ]
+    if ratio is None:
+        lines.append("The credit ratio reads unknown, so every model stays enabled.")
+    elif ceiling is None:
+        lines.append(f"The credit ratio sits at {ratio:.2f}, the healthy band: every model stays enabled.")
+    else:
+        lines.append(
+            f"The credit ratio sits at {ratio:.2f}: a song request stays enabled at or under ${ceiling:.4g}, and a longer song costs more."
+        )
+    lines.append("")
     for name, entry in VENICE_MUSIC_MODELS.items():
         model = entry["model"]
         constraint = VENICE_MUSIC_CONSTRAINTS.get(model, {})
@@ -133,6 +146,11 @@ def _music_text() -> str:
         if dials:
             line += f" — {', '.join(dials)}"
         line += f" — prompt limit {constraint.get('prompt', VENICE_PROMPT_MAX_CHARS)} characters"
+        enabled = ceiling is None or entry["cost"] <= ceiling
+        line += " — enabled" if enabled else " — disabled"
+        longest = longest_song(model, ceiling) if enabled else None
+        if longest is not None and longest != longest_song(model, None):
+            line += f" — reachable up to {longest} s at the credit ratio"
         lines.append(line)
     return "\n".join(lines)
 
@@ -140,8 +158,9 @@ def _music_text() -> str:
 def venice_agent_resources(context: dict | None = None) -> list:
     """The live model documents of the provider: the chat presets with the
     live routing reach, the image and edit catalogs with their enable state,
-    both at the credit ratio of the context, and the song models. The
-    builders render at read time."""
+    both at the credit ratio of the context, and the song models with their
+    enable state and their longest song at the same ratio. The builders
+    render at read time."""
     ratio = (context or {}).get("ratio")
     return [
         {
@@ -165,7 +184,7 @@ def venice_agent_resources(context: dict | None = None) -> list:
       , {
             "uri": "provider/music.md"
           , "name": "music.md"
-          , "description": "The song models: price, the dials each model takes, and the prompt limits."
-          , "build": _music_text
+          , "description": "The song models: price, the dials each model takes, the prompt limits, and the live enable state and longest song at the current credit ratio."
+          , "build": lambda: _music_text(ratio)
         }
     ]

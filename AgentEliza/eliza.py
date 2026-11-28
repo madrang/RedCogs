@@ -26,7 +26,7 @@ from .polls import PollManager
 from .providers import DEFAULT_PROVIDER, PROVIDERS, provider_for, provider_named
 from .providers.venice import (
     credit_ratio, next_refill
-  , VENICE_CREDIT_ROUTING_FLOOR, VENICE_EDIT_MODELS, VENICE_IMAGE_MODELS,
+  , VENICE_CREDIT_ROUTING_FLOOR, VENICE_EDIT_MODELS, VENICE_IMAGE_MODELS, VENICE_MUSIC_MODELS,
 )
 from .providers.venice.audio import queue_song, retrieve_song
 from .stats import MEDIA_DISABLE_AT, MEDIA_LIMIT_AT, MEDIA_LIMIT_FLOOR, Scope, ScopeStats, cost_ceiling, media_windows, month_key
@@ -452,15 +452,21 @@ class Eliza(commands.Cog):
         """The render price ceilings of the bundled credit ratio: the image
         and the edit catalog each slide from their priciest entry to their
         cheapest between the top band and the floor band of the ratio, and
-        hold the cheapest under it. None names no ceiling: a healthy balance
-        or an unread ratio."""
+        hold the cheapest under it. The song catalog rides the same slide:
+        its ceiling bounds the live quote of a song request, so a low ratio
+        holds the cheapest preset at its shortest song. None names no
+        ceiling: a healthy balance or an unread ratio."""
         ratio = await self.credit_ratio_now()
 
         def ceiling(catalog: dict):
             costs = [entry["cost"] for entry in catalog.values()]
             return cost_ceiling(ratio, min(costs), max(costs))
 
-        return {"image": ceiling(VENICE_IMAGE_MODELS), "edit": ceiling(VENICE_EDIT_MODELS)}
+        return {
+            "image": ceiling(VENICE_IMAGE_MODELS)
+          , "edit": ceiling(VENICE_EDIT_MODELS)
+          , "music": ceiling(VENICE_MUSIC_MODELS)
+        }
 
     async def decide_session_model(self, state_text: str, nsfw_allowed: bool = False) -> tuple[str | None, str | None] | None:
         """The chat preset the decision model of the active provider picks for a new
