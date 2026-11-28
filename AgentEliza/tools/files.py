@@ -19,6 +19,8 @@ LOSSLESS_AUDIO_SUFFIXES = (".flac", ".wav")
 MP3_BITRATE = "320k"
 # The time budget of one encode in seconds. An encode takes seconds, so a run past the budget is a hang.
 ENCODE_TIMEOUT_SECONDS = 240
+# The cause text that rides the post error of a lossless file the host could not encode.
+UNFIT_TEXT = "the host could not encode it to MP3 (the log of the bot names the cause)"
 
 # The files posted per channel id since the load of the module. The reply
 # stream reads the count between segments: a tool that posts a file below
@@ -45,6 +47,7 @@ async def _encode_mp3(data: bytes) -> bytes | None:
     """
     ffmpeg = shutil.which("ffmpeg")
     if ffmpeg is None:
+        log.warning("The encode of an audio file found no ffmpeg on the PATH of the host.")
         return None
     process = None
     try:
@@ -65,29 +68,42 @@ async def _encode_mp3(data: bytes) -> bytes | None:
         return None
     if process.returncode != 0 or not out:
         log.warning(
-            "The encode of an audio file failed (ffmpeg exit %s): %s"
-            , process.returncode, err[-500:].decode("utf-8", "replace")
+            "The encode of an audio file failed (%s exit %s): %s"
+            , ffmpeg, process.returncode, err[-500:].decode("utf-8", "replace")
         )
         return None
     return out
 
 
-async def fit_upload(channel, name: str, data: bytes) -> tuple[str, bytes]:
+async def fit_upload(channel, name: str, data: bytes) -> tuple[str, bytes, str | None]:
     """The file to post: an oversize lossless audio file as an MP3, every other file as it is.
+       The third answer carries a cause text when the encode fails, None otherwise.
        A lossless source loses nothing at its first encoding.
        A missing ffmpeg or a failed encode keeps the original file, and the post then refuses it over the limit.
     """
-    if len(data) <= upload_limit(channel) or not name.lower().endswith(LOSSLESS_AUDIO_SUFFIXES):
-        return name, data
+    limit = upload_limit(channel)
+    if len(data) <= limit:
+        log.info("The file %s holds %d bytes, under the upload limit of %d bytes: it posts as it is.", name, len(data), limit)
+        return name, data, None
+    if not name.lower().endswith(LOSSLESS_AUDIO_SUFFIXES):
+        log.info(
+            "The file %s holds %d bytes, over the upload limit of %d bytes, and is no lossless audio file: it posts as it is."
+            , name, len(data), limit,
+        )
+        return name, data, None
     encoded = await _encode_mp3(data)
     if encoded is None:
-        return name, data
+        log.warning(
+            "The file %s keeps its %d bytes over the upload limit of %d bytes: the encode answered nothing."
+            , name, len(data), limit,
+        )
+        return name, data, UNFIT_TEXT
     fitted = f"{name.rsplit('.', 1)[0]}.mp3"
     log.info(
-        "The file %s holds %d bytes, over the upload limit of its channel: it stands in as %s at %s (%d bytes)."
-        , name, len(data), fitted, MP3_BITRATE, len(encoded),
+        "The file %s holds %d bytes, over the upload limit of %d bytes: it stands in as %s at %s (%d bytes)."
+        , name, len(data), limit, fitted, MP3_BITRATE, len(encoded),
     )
-    return fitted, encoded
+    return fitted, encoded, None
 
 
 async def post_file(channel, data: bytes, name: str, caption: str | None = None) -> str:

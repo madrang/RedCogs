@@ -8,7 +8,7 @@ import discord
 
 from .history import session_log_label
 from .llm_chat import ChatError
-from .tools.files import fit_upload, post_file
+from .tools.files import fit_upload, post_file, upload_limit
 
 log = logging.getLogger("red.agenteliza")
 
@@ -389,7 +389,7 @@ class SongManager:
         request = state["request"]
         try:
             name, data = await self.retriever(*state["queue"])
-            name, data = await fit_upload(state["channel"], name, data)
+            name, data, unfit = await fit_upload(state["channel"], name, data)
             result = await post_file(state["channel"], data, name)
         except ChatError as e:
             await self._fail(session_id, state, str(e))
@@ -399,8 +399,19 @@ class SongManager:
             await self._fail(session_id, state, f"{type(e).__name__}: {e}")
             return
         if result.startswith("Error:"):
+            if unfit is not None:
+                # The encode left the file over the limit: the error names
+                # the cause beside the size.
+                result = (
+                    f"Error: the file {name} holds {len(data)} bytes, over the Discord upload limit of this channel "
+                    f"({upload_limit(state['channel'])} bytes), and {unfit}"
+                )
             await self._fail(session_id, state, result)
             return
+        log.info(
+            "The song of session %s posted as %s (%d bytes)."
+            , await session_log_label(self.label_getter, session_id), name, len(data),
+        )
         async with state["lock"]:
             state["phase"] = "finished"
             self.active.pop(session_id, None)
@@ -421,7 +432,11 @@ class SongManager:
         )
 
     async def _fail(self, session_id: int, state: dict, error: str) -> None:
-        """Close a failed generation: the embed reports the failure, the agent learns it."""
+        """Close a failed generation: the embed reports the failure, the agent learns it, the log holds the cause."""
+        log.warning(
+            "The song request %r of session %s failed: %s"
+            , state["request"]["preset"], await session_log_label(self.label_getter, session_id), error,
+        )
         async with state["lock"]:
             state["phase"] = "finished"
             self.active.pop(session_id, None)

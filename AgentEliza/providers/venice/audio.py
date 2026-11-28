@@ -60,6 +60,15 @@ async def retrieve_song(api_post, model: str, queue_id: str) -> tuple[str, bytes
                 # The audio is in hand: the cleanup call failed only.
                 log.warning("The complete call of queue %s failed: %s", queue_id, e)
             name = f"{model}-{random.randint(0, 0xFFFF):04x}.{extension}"
+            log.info(
+                "The retrieve of queue %s on %s answered %s, %d bytes: the file is %s."
+                , queue_id, model, content_type or "no content type", len(data), name,
+            )
+            if content_type not in VENICE_MUSIC_FORMATS:
+                log.warning(
+                    "The content type %r of queue %s maps to no format: the file takes the mp3 extension whatever its bytes are."
+                    , content_type, queue_id,
+                )
             return name, bytes(data)
         average = data.get("average_execution_time") if isinstance(data, dict) else None
         if isinstance(average, (int, float)) and average > 0:

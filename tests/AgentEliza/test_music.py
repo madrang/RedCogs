@@ -298,7 +298,11 @@ async def test_an_oversize_lossless_song_without_an_encode_reports_the_post_erro
     await manager.request(100, 100, a_request())
     await manager.vote(100, FakeInteraction(FakeUser(7, "Owner")), "approve")
     await settle()
-    # The host carries no ffmpeg: the original FLAC posts, and the post refuses it over the limit.
+    # The host carries no ffmpeg: the original FLAC posts, the post refuses
+    # it over the limit, and the error names the cause beside the size.
     assert fired and "was approved but the generation failed" in fired[0]
-    assert "over the Discord upload limit" in fired[0]
+    assert (
+        "the file ace-step-15-00ff.flac holds 200 bytes, over the Discord upload limit of this channel (10 bytes)"
+    ) in fired[0]
+    assert files.UNFIT_TEXT in fired[0]
     assert billed == []

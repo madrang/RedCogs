@@ -100,8 +100,8 @@ async def test_an_oversize_lossless_file_stands_in_as_an_mp3(monkeypatch) -> Non
     calls = _host_ffmpeg(monkeypatch, process)
     payload = b"f" * 200
     # The file sits over the limit of the channel: the encode answers an MP3 under the same stem.
-    name, data = await fit_upload(_LimitChannel(990010, 100), "ace-step-15-00ff.flac", payload)
-    assert (name, data) == ("ace-step-15-00ff.mp3", b"mp3bytes")
+    name, data, unfit = await fit_upload(_LimitChannel(990010, 100), "ace-step-15-00ff.flac", payload)
+    assert (name, data, unfit) == ("ace-step-15-00ff.mp3", b"mp3bytes", None)
     # The encode runs ffmpeg from stdin to stdout, over the first audio stream, at the stand-in bitrate.
     argv, kwargs = calls[0]
     assert argv[0] == "/usr/bin/ffmpeg"
@@ -122,7 +122,7 @@ async def test_a_file_under_the_limit_stays_as_it_is(monkeypatch) -> None:
 
     monkeypatch.setattr(files, "_encode_mp3", never)
     payload = b"f" * 200
-    assert await fit_upload(_LimitChannel(990011, 200), "song.flac", payload) == ("song.flac", payload)
+    assert await fit_upload(_LimitChannel(990011, 200), "song.flac", payload) == ("song.flac", payload, None)
 
 
 async def test_an_oversize_lossy_file_stays_as_it_is(monkeypatch) -> None:
@@ -132,7 +132,7 @@ async def test_an_oversize_lossy_file_stays_as_it_is(monkeypatch) -> None:
     monkeypatch.setattr(files, "_encode_mp3", never)
     payload = b"f" * 200
     for name in ("song.mp3", "song.m4a", "notes.flac.txt"):
-        assert await fit_upload(_LimitChannel(990012, 100), name, payload) == (name, payload)
+        assert await fit_upload(_LimitChannel(990012, 100), name, payload) == (name, payload, None)
 
 
 async def test_an_oversize_lossless_file_stays_as_it_is_without_a_working_encode(monkeypatch) -> None:
@@ -141,11 +141,11 @@ async def test_an_oversize_lossless_file_stays_as_it_is_without_a_working_encode
     # The host carries no ffmpeg.
     monkeypatch.setattr(shutil, "which", lambda name: None)
     assert await files._encode_mp3(payload) is None
-    assert await fit_upload(channel, "song.flac", payload) == ("song.flac", payload)
+    assert await fit_upload(channel, "song.flac", payload) == ("song.flac", payload, files.UNFIT_TEXT)
     # The encode fails.
     _host_ffmpeg(monkeypatch, _Process(code=1, out=b""))
     assert await files._encode_mp3(payload) is None
-    assert await fit_upload(channel, "song.flac", payload) == ("song.flac", payload)
+    assert await fit_upload(channel, "song.flac", payload) == ("song.flac", payload, files.UNFIT_TEXT)
 
 
 async def test_an_encode_past_its_time_budget_dies(monkeypatch) -> None:

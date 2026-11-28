@@ -750,6 +750,10 @@ def _music_tool(ceiling: float | None = None) -> dict:
                     break
         if matched is None:
             # Only the curated catalog, by its preset names (a raw model id is not a name).
+            log.info(
+                "The song tool refused the model %r: no preset of that name. The catalog holds %s."
+                , asked, ", ".join(VENICE_MUSIC_MODELS),
+            )
             return (
                 f"Error: unknown song model {asked}. "
                 f"Valid models: {', '.join(catalog)}. "
@@ -802,6 +806,7 @@ def _music_tool(ceiling: float | None = None) -> dict:
         getter = getattr(engine, "media_ceiling", None)
         live = await getter("music") if getter is not None else None
         if live is not None and cost > live + PRICE_EPSILON:
+            log.info("The song tool refused %s at $%.2f: over the music ceiling of $%.2f.", preset_name, cost, live)
             return (
                 f"Error: the song costs ${cost:.2f} on {preset_name}, over the music ceiling of ${live:.2f}: "
                 f"the bundled credit allowance runs low. Reachable now: {song_menu(live) or 'no song model'}. "
@@ -822,6 +827,10 @@ def _music_tool(ceiling: float | None = None) -> dict:
         # Every earlier error stayed before the request: the gate stays
         # open for them. The approval request goes out now, so the gate
         # closes.
+        log.info(
+            "The song tool hands %s to the approval (the ask read %r): the quote is $%.2f."
+            , preset_name, asked or None, cost,
+        )
         _gate_claim(engine)
         return await engine.request_song(request)
 
