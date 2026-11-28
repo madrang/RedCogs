@@ -64,6 +64,40 @@ def _drop_overcap_images(messages: list, cap: int) -> None:
         "The request dropped its %d oldest image parts: the model takes at most %d images."
         , total - cap, cap,
     )
+
+# The text that stands in for a message that held images and no text, on a request model that reads no images.
+IMAGE_OFF_TEXT = "[harness] this message held images and no text. This model reads no images."
+
+def reads_images(preset, model: str) -> bool:
+    """Whether a request model accepts image parts in the chat contract.
+       The vision set of the provider names these models, and a preset name resolves to its id first.
+    """
+    return preset is not None and preset.resolve_model(model) in preset.vision_models
+
+
+def text_parts_only(messages: list) -> list:
+    """The message list without its image parts, for a request model that reads no images.
+       The given turns keep their parts, so a later request on a model with vision reads the images again.
+       A message that held images and no text carries a text in their place.
+    """
+    readable = []
+    for message in messages:
+        content = message.get("content")
+        if not isinstance(content, list):
+            readable.append(message)
+            continue
+        kept = [
+            part for part in content
+            if not (isinstance(part, dict) and part.get("type") == "image_url")
+        ]
+        if len(kept) == len(content):
+            readable.append(message)
+        elif kept:
+            readable.append({**message, "content": kept})
+        else:
+            readable.append({**message, "content": [{"type": "text", "text": IMAGE_OFF_TEXT}]})
+    return readable
+
 # The image mime type of a file extension, for the data URIs of posted
 # files (the Discord attachments name theirs through the content type).
 IMAGE_EXT_MIMES = {
@@ -623,10 +657,7 @@ class ChatEngine:
         # The resolved request model decides, an override included: a preset
         # name maps to its id first, and the provider's vision_models set
         # names the models that accept image parts in the chat contract.
-        vision_chat = (
-            preset is not None
-            and preset.resolve_model(request_model) in preset.vision_models
-        )
+        vision_chat = reads_images(preset, request_model)
         # A model whose backend caps the images of one request below the
         # published spec: the send path drops the oldest image parts over
         # the cap, and the session records lose them too.
@@ -861,6 +892,16 @@ class ChatEngine:
         # error even when the fallback rescues the request.
         overload_notice = []
 
+        async def send(request_payload):
+            """One chat request to the API.
+               A model that reads no images gets the text parts of the turns alone, and the session keeps its image parts.
+            """
+            if reads_images(preset, request_payload.get("model") or ""):
+                return await self.api.chat_request(api_key, request_payload)
+            return await self.api.chat_request(
+                api_key, {**request_payload, "messages": text_parts_only(request_payload.get("messages") or [])}
+            )
+
         async def chat_with_overload_fallback(request_payload):
             """One reply-path chat request with the overload fallback: a
             rate-limit or HTTP error that names model overload moves the
@@ -879,7 +920,7 @@ class ChatEngine:
                 # again, and the text parts keep the record.
                 _drop_overcap_images(request_payload.get("messages") or [], image_cap)
             try:
-                return await self.api.chat_request(api_key, request_payload)
+                return await send(request_payload)
             except ChatError as e:
                 overloaded = (
                     e.kind in ("rate_limit", "http")
@@ -915,7 +956,7 @@ class ChatEngine:
                     messages[:] = [*session.messages, *additions, *exchange]
                 request_payload["model"] = fallback
                 request_payload.update(preset.extra_payload(session_id, fallback, gated))
-                return await self.api.chat_request(api_key, request_payload)
+                return await send(request_payload)
 
         # The tool rounds of this reply: assistant calls and tool results, as
         # the API sent them. The session keeps them until a compaction.

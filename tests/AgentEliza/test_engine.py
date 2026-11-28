@@ -9,6 +9,7 @@ import discord
 
 from AgentEliza.history import History
 from AgentEliza.llm_chat import ChatEngine, ChatError, IncomingMessage
+from AgentEliza.llm_compress import Compressor
 from AgentEliza.providers.base import analyze_image_impl
 from tests.AgentEliza.fakes import (
     FakeApi, FakeBot, FakeCompactor, FakeConfig, FakeHarnessTools, FakeMCP,
@@ -267,6 +268,16 @@ def show_tool(record: list):
     }
 
 
+def image_parts(request: dict) -> list:
+    """The image parts of a request, or of a session through a messages list."""
+    return [
+        part
+        for message in request["messages"] if isinstance(message.get("content"), list)
+        for part in message["content"]
+        if part.get("type") == "image_url"
+    ]
+
+
 async def test_a_switch_onto_a_smaller_window_condenses_and_stores() -> None:
     answers: list = []
     preset = FakePreset(
@@ -486,6 +497,76 @@ async def test_a_plain_conversation_refuses_the_image_offer() -> None:
     assert [message["role"] for message in last["messages"]] == [
         "system", "user", "assistant", "user", "assistant", "tool"
     ]
+
+
+async def test_a_move_onto_a_model_without_vision_leaves_the_stored_images_off() -> None:
+    shown: list = []
+    moves: list = []
+    preset = FakePreset(native=[show_tool(shown), switch_tool(moves)])
+    preset.vision_models = {"test-model"}
+    api = FakeApi(
+        [close("Hello there."), call_with("read_image", {}), close("Done.")
+        , call_with("switch_model", {"model": "blind"}), close("Moved.")
+        , close("Text only here.")
+        , call_with("switch_model", {"model": "test-model"}), close("Back.")
+        , close("Seen again.")]
+        , preset=preset
+    )
+    engine = build_engine(api)
+    assert await drain(engine, "hi") == ["Hello there."]
+    assert await drain(engine, "look") == ["Done."]
+    session = engine.history.sessions[7]
+    # The image note rides the session.
+    assert len(image_parts({"messages": session.messages})) == 1
+    assert await drain(engine, "switch") == ["Moved."]
+    assert moves == [None]
+    assert session.model_override == "blind"
+    # The model without vision reads the text parts of the turns alone.
+    assert await drain(engine, "in the dark") == ["Text only here."]
+    request = api.requests[-1]
+    assert request["model"] == "blind"
+    assert image_parts(request) == []
+    note = next(
+        message for message in request["messages"]
+        if isinstance(message.get("content"), list)
+    )
+    assert [part["type"] for part in note["content"]] == ["text"]
+    assert note["content"][0]["text"].startswith("[harness] the image a tool read into this conversation:")
+    # The session keeps its image.
+    assert len(image_parts({"messages": session.messages})) == 1
+    assert await drain(engine, "back") == ["Back."]
+    assert session.model_override == "test-model"
+    # The model with vision reads the stored image again.
+    assert await drain(engine, "look again") == ["Seen again."]
+    request = api.requests[-1]
+    assert request["model"] == "test-model"
+    assert len(image_parts(request)) == 1
+
+
+async def test_a_compaction_on_a_model_without_vision_leaves_the_stored_images_off() -> None:
+    preset = FakePreset(native=[show_tool([])])
+    preset.vision_models = {"test-model"}
+    api = FakeApi(
+        [close("Hello there."), call_with("read_image", {}), close("Done."), close("A summary.")]
+        , preset=preset
+    )
+    api.bot = FakeBot()
+    engine = build_engine(api)
+    assert await drain(engine, "hi") == ["Hello there."]
+    assert await drain(engine, "look") == ["Done."]
+    session = engine.history.sessions[7]
+    session.model_override = "blind"
+    memory = FakeMemory()
+    compressor = Compressor(FakeConfig({}), engine.history, memory, api)
+    assert await compressor.compact(7, session, "test-key", preset) == {"cost": 0.0}
+    # The compaction request carries the text parts of the turns alone.
+    request = api.requests[-1]
+    assert request["model"] == "blind"
+    assert image_parts(request) == []
+    # The session keeps its image, and the summary stores under its header.
+    assert len(image_parts({"messages": session.messages})) == 1
+    stored = list(memory.summaries.values())
+    assert len(stored) == 1 and stored[0].endswith(":\nA summary.")
 
 
 async def test_analyze_image_hands_a_vision_conversation_the_image() -> None:

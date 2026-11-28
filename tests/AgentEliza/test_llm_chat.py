@@ -3,7 +3,7 @@
 import pytest
 
 from AgentEliza.history import History
-from AgentEliza.llm_chat import ChatEngine, IncomingMessage, _drop_overcap_images, collapse_blank_lines
+from AgentEliza.llm_chat import ChatEngine, IMAGE_OFF_TEXT, IncomingMessage, _drop_overcap_images, collapse_blank_lines, reads_images, text_parts_only
 from tests.AgentEliza.fakes import FakeApi, FakeBot, FakeCompactor, FakeConfig, FakeHarnessTools, FakeMCP, FakeMemory, FakePreset, FakeScopeStats
 
 
@@ -35,6 +35,36 @@ def test_the_image_trim_drops_the_oldest_parts_for_good() -> None:
     # Under the cap nothing changes.
     _drop_overcap_images([early, late, message], 4)
     assert len(early["content"]) == 2
+
+
+def test_the_text_parts_projection_leaves_the_stored_parts_whole() -> None:
+    # A note with two images, a plain turn, and a message of images alone
+    # go to a model without vision: the list carries the text parts alone,
+    # and the stored turns keep their images.
+    note = {
+        "role": "user"
+      , "content": [{"type": "text", "text": "a note"}, _image_part(1), _image_part(2)]
+    }
+    plain = {"role": "assistant", "content": "an answer"}
+    bare = {"role": "user", "content": [_image_part(3)]}
+    out = text_parts_only([note, plain, bare])
+    assert out[0] == {"role": "user", "content": [{"type": "text", "text": "a note"}]}
+    # A turn without images is the stored turn itself.
+    assert out[1] is plain
+    # A message of images alone carries a text in their place.
+    assert [part["type"] for part in out[2]["content"]] == ["text"]
+    assert out[2]["content"][0]["text"] == IMAGE_OFF_TEXT
+    assert note["content"][1:] == [_image_part(1), _image_part(2)]
+    assert bare["content"] == [_image_part(3)]
+
+
+def test_the_vision_predicate_reads_the_vision_set_of_the_provider() -> None:
+    preset = FakePreset()
+    assert reads_images(preset, "test-model") is False
+    assert reads_images(None, "test-model") is False
+    preset.vision_models = {"test-model"}
+    assert reads_images(preset, "test-model") is True
+    assert reads_images(preset, "other") is False
 
 
 @pytest.mark.parametrize(

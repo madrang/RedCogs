@@ -59,6 +59,9 @@ class FakeMemory:
     async def read_summary(self, scope: str, scope_id: int) -> str:
         return self.summaries.get((scope, scope_id), "")
 
+    async def store_summary(self, scope: str, scope_id: int, text: str) -> None:
+        self.summaries[(scope, scope_id)] = text
+
 
 class FakeResponse:
     """One scripted HTTP answer: a status and a JSON body."""

@@ -7,7 +7,7 @@ import pytest
 from aiohttp import ClientConnectionError
 
 import AgentEliza.providers.venice.audio as audio_flow
-from AgentEliza.llm_chat import ChatError, MediaGate
+from AgentEliza.llm_chat import ChatError, MediaGate, reads_images
 from AgentEliza.providers.venice import (
     VeniceApiProvider, VENICE_BACKGROUND_COST, VENICE_CHAT_PRESETS, VENICE_EDIT_MODELS, VENICE_FIXED_TOOLS, VENICE_IMAGE_MODELS, VENICE_ROUTING_INTELLIGENCE_SPAN, VENICE_ROUTING_QUIRK_MALUS, VENICE_ROUTING_TRAIT_AT, _activity_tool, _background_remove_tool, _edit_tool, _image_tool
   , activity_pick, best_value_preset, model_decision_request, select_preset, selectable_presets, trait_strengths,
@@ -141,6 +141,15 @@ def test_preset_fallback_steps_onto_a_smaller_window() -> None:
     assert VeniceApiProvider().preset_fallback("deepseek-v4-pro-0813") == "Kimi"
     assert VeniceApiProvider().preset_fallback("z-ai-glm-5-3") == "Qwen Max"
     assert VeniceApiProvider().preset_fallback("aion-labs-aion-3-5") == "Nemotron Nano"
+
+
+def test_the_aion_pair_reads_no_images() -> None:
+    # The live model list flags neither build for vision: the preset names
+    # and both ids sit outside the vision set of the provider.
+    provider = VeniceApiProvider()
+    assert reads_images(provider, "Aion") is False
+    assert reads_images(provider, "Aion Mini") is False
+    assert reads_images(provider, "aion-labs-aion-3-5") is False
 
 
 async def test_the_activity_tool_moves_only_on_a_different_set() -> None:

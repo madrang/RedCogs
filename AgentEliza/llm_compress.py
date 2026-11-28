@@ -15,7 +15,7 @@ from .history import (
     SUMMARY_MAX_CHARS,
     Session,
 )
-from .llm_chat import ChatError
+from .llm_chat import ChatError, reads_images, text_parts_only
 from .tools import MESSAGE_TIME_FORMAT
 from .workspace import WORKSPACE_SWEEP_INTERVAL
 
@@ -93,7 +93,7 @@ class Compressor:
         # session is all tail, and the summary still updates.
         old = session.plan_compaction(keep)
         # The session goes to the API as it is: the same system message and
-        # the untouched turns, so the compaction reads the context the agent
+        # the turns, so the compaction reads the context the agent
         # worked with. Only the harness request joins, as a user message.
         # An earlier summary is already in the turns as the compaction exchange.
         # The model follows the conversation (an override included); a
@@ -106,6 +106,10 @@ class Compressor:
         }
         if preset is not None:
             payload.update(preset.extra_payload(session_id, payload["model"]))
+        if not reads_images(preset, payload["model"]):
+            # A model that reads no images takes the turns without their
+            # image parts, the same turns its reply requests read.
+            payload["messages"] = text_parts_only(payload["messages"])
         try:
             data = await self.api.chat_request(api_key, payload)
         except ChatError as e:
