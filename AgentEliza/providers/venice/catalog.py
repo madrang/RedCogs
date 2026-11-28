@@ -330,7 +330,7 @@ VENICE_FIXED_TOOLS = (
 # An entry may carry negative_traits, the quirks its models carry: a narrow tool surface, an eager reader, stiff prose. The names never join a request
 # (the decision flow and the environment tool ask for capabilities alone). The selection scores them through VENICE_ROUTING_QUIRK_MALUS. They also exist
 # for the agent-facing notes and for the prompt patches that may come to compensate the quirks we want to avoid.
-# An entry may carry intelligence_index, the Artificial Analysis Intelligence Index score of its model (v5.0.1, read 2026-11-09). An entry without the key
+# An entry may carry intelligence_index, the Artificial Analysis Intelligence Index score of its model (v5.0.1, read 2026-11-18). An entry without the key
 # reads the mean of the enabled scores at selection: the relay products and the unlisted builds sit outside the index. The selection weighs the score
 # through VENICE_ROUTING_INTELLIGENCE_SPAN.
 # The comment on each entry names the release date of its model ids (the created field of the live list).
@@ -375,6 +375,30 @@ VENICE_CHAT_PRESETS = {
       , "intelligence_index": 31
       , "mcp": False
     }
+    , "Gemini Hydrogen": {
+        # Disabled, untested - 1M Ctx. The cheapest tier of the Gemini 4 line.
+        "normal": "gemini-4-hydrogen"  # released Nov 13, 2026
+      , "traits": ["long context", "vision", "reasoning"]
+      , "cost": 38.0625
+      , "intelligence_index": 54
+      , "disabled": True
+    }
+    , "Gemini Carbon": {
+        # Disabled, untested - 1M Ctx. The mid tier of the Gemini 4 line.
+        "normal": "gemini-4-carbon"  # released Nov 9, 2026
+      , "traits": ["long context", "vision", "reasoning"]
+      , "cost": 50.75
+      , "intelligence_index": 60
+      , "disabled": True
+    }
+    , "Gemini Neon": {
+        # Disabled, untested - 1M Ctx. The top tier of the Gemini 4 line.
+        "normal": "gemini-4-neon"  # released Nov 18, 2026
+      , "traits": ["long context", "vision", "reasoning"]
+      , "cost": 76.125
+      , "intelligence_index": 61
+      , "disabled": True
+    }
 
     # Meta
   , "Llama Lite": {
@@ -415,6 +439,7 @@ VENICE_CHAT_PRESETS = {
       , "traits": ["long context", "vision", "coding"]
       , "cost": 4.28
       , "intelligence_index": 28
+      , "nsfw": "glm-5-3-flash-uncensored"  # released Nov 12, 2026, an uncensored variant at 4.708 operating
     }
   , "GLM 1M": {
         "normal": "z-ai-glm-5-3"  # released Aug 18, 2026
@@ -454,6 +479,14 @@ VENICE_CHAT_PRESETS = {
       , "cost": 8.6
       , "intelligence_index": 20
       , "negative_traits": ["eager reader", "stiff prose"]
+    }
+  , "Qwen 4 Max": {
+        # Disabled, untested - 1M Ctx. The 4 generation of the Max line, with vision this time.
+        "normal": "qwen-4-max"  # released Nov 15, 2026
+      , "traits": ["long context", "vision", "coding", "reasoning"]
+      , "cost": 27.45
+      , "intelligence_index": 43
+      , "disabled": True
     }
   , "Qwen Max": {
         "normal": "qwen-3-8-2-4t-a95b"  # 262K Ctx, released Aug 12, 2026
@@ -596,7 +629,7 @@ VENICE_CHAT_TRAIT_TEXT = {
   , "stiff prose": "The answers read stiff and filtered for creative work."
   , "loops": "The model repeats the same words in loops."
 }
-# The output token ceiling of each curated chat model (maxCompletionTokens of the live model list, read 2026-11-09).
+# The output token ceiling of each curated chat model (maxCompletionTokens of the live model list, read 2026-11-18).
 # The request carries it as max_tokens: an absent cap lets the backend reserve an output default that can exceed
 # the context of the model (minimax-m3-preview reserved 512000 of its 524288), so a small prompt already trips
 # the context check. The cap equals the true ceiling of the model, so it cuts no generation short.
@@ -612,12 +645,17 @@ VENICE_CHAT_COMPLETION_TOKENS = {
   , "google-gemma-4-31b-it": 16384
   , "gemma-4-uncensored": 8192
   , "gemini-3-8-flash": 65536
+  , "gemini-4-hydrogen": 65536
+  , "gemini-4-carbon": 65536
+  , "gemini-4-neon": 65536
   , "z-ai-glm-5-3-flash": 131072
+  , "glm-5-3-flash-uncensored": 131072
   , "z-ai-glm-5-3": 131072
   , "inkling": 65536
   , "kimi-k3-1-pro": 131072
   , "qwen-3-8-flash": 131072
   , "qwen-3-8-27b": 65536
+  , "qwen-4-max": 393216
   , "qwen-3-8-2-4t-a95b": 65536
   , "aion-labs-aion-3-5-mini": 32768
   , "aion-labs-aion-3-5": 32768
