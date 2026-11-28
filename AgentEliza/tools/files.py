@@ -2,13 +2,23 @@
 
 import asyncio
 import io
+import logging
 import re
+import shutil
 
 import discord
+
+log = logging.getLogger("red.agenteliza")
 
 # Base Discord upload limit (25 MiB), for direct messages.
 # A guild channel reports its own limit in guild.filesize_limit (boosted servers get more).
 FILE_SEND_DM_MAX_BYTES = 26_214_400
+# The lossless audio files that stand in as an MP3 when they sit over the upload limit of their channel.
+LOSSLESS_AUDIO_SUFFIXES = (".flac", ".wav")
+# The bitrate of the stand-in MP3: the top constant bitrate of the format.
+MP3_BITRATE = "320k"
+# The time budget of one encode in seconds. An encode takes seconds, so a run past the budget is a hang.
+ENCODE_TIMEOUT_SECONDS = 240
 
 # The files posted per channel id since the load of the module. The reply
 # stream reads the count between segments: a tool that posts a file below
@@ -23,6 +33,63 @@ def channel_post_count(channel_id: int) -> int:
     return _CHANNEL_POSTS.get(channel_id, 0)
 
 
+def upload_limit(channel) -> int:
+    """The upload limit of a channel in bytes: the limit of its guild, the base limit in a direct message."""
+    guild = getattr(channel, "guild", None)
+    return guild.filesize_limit if guild is not None else FILE_SEND_DM_MAX_BYTES
+
+
+async def _encode_mp3(data: bytes) -> bytes | None:
+    """The MP3 encoding of an audio file, through the ffmpeg of the host from stdin to stdout.
+       None when the host carries no ffmpeg, when the encode fails, or when the encode runs past its time budget.
+    """
+    ffmpeg = shutil.which("ffmpeg")
+    if ffmpeg is None:
+        return None
+    process = None
+    try:
+        process = await asyncio.create_subprocess_exec(
+            ffmpeg, "-hide_banner", "-loglevel", "error"
+          , "-i", "pipe:0", "-map", "0:a:0"
+          , "-codec:a", "libmp3lame", "-b:a", MP3_BITRATE, "-f", "mp3", "pipe:1"
+          , stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
+        )
+        async with asyncio.timeout(ENCODE_TIMEOUT_SECONDS):
+            out, err = await process.communicate(data)
+    except TimeoutError:
+        process.kill()
+        log.warning("The encode of an audio file ran past its %d s time budget.", ENCODE_TIMEOUT_SECONDS)
+        return None
+    except OSError as e:
+        log.warning("The encode of an audio file could not run ffmpeg: %s", e)
+        return None
+    if process.returncode != 0 or not out:
+        log.warning(
+            "The encode of an audio file failed (ffmpeg exit %s): %s"
+            , process.returncode, err[-500:].decode("utf-8", "replace")
+        )
+        return None
+    return out
+
+
+async def fit_upload(channel, name: str, data: bytes) -> tuple[str, bytes]:
+    """The file to post: an oversize lossless audio file as an MP3, every other file as it is.
+       A lossless source loses nothing at its first encoding.
+       A missing ffmpeg or a failed encode keeps the original file, and the post then refuses it over the limit.
+    """
+    if len(data) <= upload_limit(channel) or not name.lower().endswith(LOSSLESS_AUDIO_SUFFIXES):
+        return name, data
+    encoded = await _encode_mp3(data)
+    if encoded is None:
+        return name, data
+    fitted = f"{name.rsplit('.', 1)[0]}.mp3"
+    log.info(
+        "The file %s holds %d bytes, over the upload limit of its channel: it stands in as %s at %s (%d bytes)."
+        , name, len(data), fitted, MP3_BITRATE, len(encoded),
+    )
+    return fitted, encoded
+
+
 async def post_file(channel, data: bytes, name: str, caption: str | None = None) -> str:
     """Post one file to a channel: the permission check, the upload limit,
     the send. Return the result text. The send_file tool and the native
@@ -30,7 +97,7 @@ async def post_file(channel, data: bytes, name: str, caption: str | None = None)
     guild = getattr(channel, "guild", None)
     if guild is not None and guild.me is not None and not channel.permissions_for(guild.me).attach_files:
         return "Error: I do not have the permission to attach files in this channel."
-    limit = guild.filesize_limit if guild is not None else FILE_SEND_DM_MAX_BYTES
+    limit = upload_limit(channel)
     if len(data) > limit:
         return (
             f"Error: the file holds {len(data)} bytes, over the Discord upload limit of this channel "

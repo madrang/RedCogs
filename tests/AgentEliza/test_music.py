@@ -4,6 +4,7 @@ import asyncio
 from types import SimpleNamespace
 
 import AgentEliza.music as music_module
+import AgentEliza.tools.files as files
 from AgentEliza.llm_chat import ChatError
 from AgentEliza.music import SongManager
 
@@ -257,6 +258,47 @@ async def test_an_unpostable_song_reports_the_post_error() -> None:
     await manager.request(100, 100, a_request())
     await manager.vote(100, FakeInteraction(FakeUser(7, "Owner")), "approve")
     await settle()
+    assert fired and "was approved but the generation failed" in fired[0]
+    assert "over the Discord upload limit" in fired[0]
+    assert billed == []
+
+
+async def test_an_oversize_lossless_song_posts_as_an_mp3(monkeypatch) -> None:
+    guild = FakeGuild()
+    guild.filesize_limit = 10
+    channel = FakeChannel(100, guild=guild)
+
+    def retriever(model, queue_id):
+        return "ace-step-15-00ff.flac", b"f" * 200
+
+    async def encode(data):
+        return b"mp3bytes"
+
+    monkeypatch.setattr(files, "_encode_mp3", encode)
+    manager, fired, runs, billed = build_manager(channel, retriever=retriever)
+    await manager.request(100, 100, a_request())
+    await manager.vote(100, FakeInteraction(FakeUser(7, "Owner")), "approve")
+    await settle()
+    # The FLAC sat over the limit of the guild: the MP3 under the same stem posted, and the song counts as paid.
+    assert fired and "the song has been posted to the conversation" in fired[0]
+    assert "The file ace-step-15-00ff.mp3 (8 bytes) has been sent." in fired[0]
+    assert billed == [(100, 7, 0.26)]
+
+
+async def test_an_oversize_lossless_song_without_an_encode_reports_the_post_error(monkeypatch) -> None:
+    guild = FakeGuild()
+    guild.filesize_limit = 10
+    channel = FakeChannel(100, guild=guild)
+
+    def retriever(model, queue_id):
+        return "ace-step-15-00ff.flac", b"f" * 200
+
+    monkeypatch.setattr(files.shutil, "which", lambda name: None)
+    manager, fired, runs, billed = build_manager(channel, retriever=retriever)
+    await manager.request(100, 100, a_request())
+    await manager.vote(100, FakeInteraction(FakeUser(7, "Owner")), "approve")
+    await settle()
+    # The host carries no ffmpeg: the original FLAC posts, and the post refuses it over the limit.
     assert fired and "was approved but the generation failed" in fired[0]
     assert "over the Discord upload limit" in fired[0]
     assert billed == []

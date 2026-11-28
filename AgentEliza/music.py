@@ -8,7 +8,7 @@ import discord
 
 from .history import session_log_label
 from .llm_chat import ChatError
-from .tools.files import post_file
+from .tools.files import fit_upload, post_file
 
 log = logging.getLogger("red.agenteliza")
 
@@ -382,13 +382,14 @@ class SongManager:
         await self._finish(session_id, state)
 
     async def _finish(self, session_id: int, state: dict) -> None:
-        """The tail of a generation: the retrieve polls, the audio post, the outcome.
+        """The tail of a generation: the retrieve polls, the upload fit, the audio post, the outcome.
 
         The resumed generation of a reload enters here with its queue id.
         A posted song reports its quoted price to the cost recorder."""
         request = state["request"]
         try:
             name, data = await self.retriever(*state["queue"])
+            name, data = await fit_upload(state["channel"], name, data)
             result = await post_file(state["channel"], data, name)
         except ChatError as e:
             await self._fail(session_id, state, str(e))
