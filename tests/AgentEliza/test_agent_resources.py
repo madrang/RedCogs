@@ -91,7 +91,7 @@ def test_the_render_documents_carry_the_live_enable_state() -> None:
 def test_the_music_document_names_the_dials_of_each_model() -> None:
     text = entries_by_uri()["provider/music.md"]["build"]()
     assert "- Sonilo (sonilo-v1-1-music) — $0.25875 a song — duration 1-600 s, default 90 s" in text
-    assert "MiniMax (minimax-music-v26) — $0.18 a song — lyrics to 1000 characters, force instrumental" in text
+    assert "MiniMax (minimax-music-v26) — $0.18 a song — lyrics to 1000 characters or force instrumental" in text
 
 
 def test_the_music_document_carries_the_live_enable_state() -> None:
@@ -119,7 +119,7 @@ def test_the_music_document_carries_the_live_enable_state() -> None:
         "prompt limit 4096 characters — enabled — reachable up to 141 s at the credit ratio"
     ) in text
     assert (
-        "- MiniMax (minimax-music-v26) — $0.18 a song — lyrics to 1000 characters, force instrumental — "
+        "- MiniMax (minimax-music-v26) — $0.18 a song — lyrics to 1000 characters or force instrumental — "
         "prompt 10 to 300 characters — enabled"
     ) in text
     assert (

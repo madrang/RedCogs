@@ -694,18 +694,24 @@ def _background_remove_tool() -> dict:
 
 
 def _music_model_property(catalog: dict = VENICE_MUSIC_MODELS) -> dict:
-    """The model parameter of the song tool: the enum of the preset names and a description that names the lyrics models, the instrumental models, and the duration models."""
+    """The model parameter of the song tool: the enum of the preset names and a description that names the lyrics models, the instrumental models, the duration models, and the models that need lyrics or the instrumental dial."""
     lyrics = [name for name, entry in catalog.items() if "lyrics" in entry["traits"]]
     instrumental = [name for name, entry in catalog.items() if "instrumental" in entry["traits"]]
     duration = [
         name for name, entry in catalog.items()
         if "duration" in VENICE_MUSIC_CONSTRAINTS.get(entry["model"], {})
     ]
+    either = [
+        name for name, entry in catalog.items()
+        if VENICE_MUSIC_CONSTRAINTS.get(entry["model"], {}).get("lyrics_or_instrumental")
+    ]
     notes = [
         f"Lyrics models: {', '.join(lyrics)}."
       , f"Instrumental models (no vocals): {', '.join(instrumental)}."
       , f"Duration models: {', '.join(duration)}."
     ]
+    if either:
+        notes.append(f"Models that need lyrics or the instrumental dial: {', '.join(either)}.")
     description = "The model preset name. " + " ".join(notes)
     return {"type": "string", "enum": list(catalog), "default": next(iter(catalog)), "description": description}
 
@@ -799,6 +805,13 @@ def _music_tool(ceiling: float | None = None) -> dict:
             if not constraints.get("instrumental"):
                 return f"Error: the model {preset_name} takes no force_instrumental dial."
             body["force_instrumental"] = True
+        if constraints.get("lyrics_or_instrumental") and not lyrics and not instrumental:
+            # The queue refuses a bare prompt on the model. The refusal stays
+            # before the quote and leaves the choice to the agent.
+            return (
+                f"Error: the model {preset_name} needs lyrics or the instrumental dial: "
+                "pass the lyrics it sings, or set instrumental for a track without vocals."
+            )
         try:
             cost = await quote_song(engine.api_post, body)
         except ChatError as e:

@@ -136,12 +136,14 @@ def _music_text(ratio: float | None = None) -> str:
         constraint = VENICE_MUSIC_CONSTRAINTS.get(model, {})
         line = f"- {name} ({model}) — ${entry['cost']:g} a song"
         dials = []
+        # A model that needs one of the two dials reads them as one choice.
+        either = " or force instrumental" if constraint.get("lyrics_or_instrumental") else ""
         if "lyrics" in constraint:
-            dials.append(f"lyrics to {constraint['lyrics']} characters")
+            dials.append(f"lyrics to {constraint['lyrics']} characters{either}")
         if "duration" in constraint:
             low, high, default = constraint["duration"]
             dials.append(f"duration {low}-{high} s, default {default} s")
-        if constraint.get("instrumental"):
+        if constraint.get("instrumental") and not either:
             dials.append("force instrumental")
         if dials:
             line += f" — {', '.join(dials)}"

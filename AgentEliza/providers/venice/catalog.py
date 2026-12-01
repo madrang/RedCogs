@@ -229,12 +229,13 @@ VENICE_MUSIC_MODELS = {
 #   - lyrics: the lyricsCharacterLimit, present only on a model that takes lyrics_prompt.
 #   - duration: the (minimum, maximum, default) of duration_seconds, present only on a model that takes the dial.
 #   - instrumental: True on a model that takes force_instrumental.
+#   - lyrics_or_instrumental: True on a model that needs lyrics or the instrumental dial in every request.
 # A model with no entry for a dial refuses the body field (HTTP 400).
 VENICE_MUSIC_CONSTRAINTS = {
     "sonilo-v1-1-music": {"prompt": 4096, "duration": (1, 600, 90)}
   , "seed-audio-1-0": {"prompt": 3000}
   , "lyria-3-pro": {"prompt": 5000}
-  , "minimax-music-v26": {"prompt": 300, "min_prompt": 10, "lyrics": 1000, "instrumental": True}
+  , "minimax-music-v26": {"prompt": 300, "min_prompt": 10, "lyrics": 1000, "instrumental": True, "lyrics_or_instrumental": True}
   , "ace-step-15": {"prompt": 512, "min_prompt": 10, "lyrics": 4096, "duration": (60, 210, 60)}
   , "elevenlabs-music-v2-5": {"prompt": 4096, "min_prompt": 10, "duration": (3, 600, 60), "instrumental": True}
 }

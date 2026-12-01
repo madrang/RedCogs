@@ -693,11 +693,48 @@ async def test_the_music_tool_refuses_a_prompt_under_the_floor() -> None:
         assert answer == f"Error: the prompt is under the 10-character minimum of the model {preset}."
     assert quotes == []
     # A prompt at the floor prices, and a model without the floor entry keeps
-    # the non-empty rule alone.
-    for preset in ("MiniMax", "Lyria"):
-        answer = await entry["handler"]({"prompt": "a sad song", "model": preset}, engine)
-        assert answer == "Error: the song approval is not available here."
+    # the non-empty rule alone. MiniMax rides with lyrics: it needs one of its
+    # two dials.
+    answer = await entry["handler"]({"prompt": "a sad song", "model": "MiniMax", "lyrics": "oh no"}, engine)
+    assert answer == "Error: the song approval is not available here."
+    answer = await entry["handler"]({"prompt": "a sad song", "model": "Lyria"}, engine)
+    assert answer == "Error: the song approval is not available here."
     assert [body for _path, body in quotes] == [{"model": "minimax-music-v26"}, {"model": "lyria-3-pro"}]
+
+
+async def test_the_music_tool_needs_lyrics_or_instrumental_on_minimax() -> None:
+    hands: list = []
+
+    async def api_post(path, *, json_body=None, data=None, binary=False, timeout=120):
+        return {"quote": 0.18}, {}
+
+    async def request_song(request):
+        hands.append(request)
+        return "The song request has been posted for approval."
+
+    engine = SimpleNamespace(api_post=api_post, request_song=request_song)
+    entry = _song_tool()
+    # The queue refuses a bare prompt on MiniMax: the refusal stays before
+    # the quote, and the gate stays open for a complete request.
+    answer = await entry["handler"]({"prompt": "a sad song", "model": "MiniMax"}, engine)
+    assert answer == (
+        "Error: the model MiniMax needs lyrics or the instrumental dial: "
+        "pass the lyrics it sings, or set instrumental for a track without vocals."
+    )
+    assert hands == []
+    # Either dial completes the request.
+    await entry["handler"]({"prompt": "a sad song", "model": "MiniMax", "lyrics": "oh no"}, engine)
+    await entry["handler"]({"prompt": "a sad song", "model": "MiniMax", "instrumental": True}, engine)
+    assert [hand["body"] for hand in hands] == [
+        {"model": "minimax-music-v26", "prompt": "a sad song", "lyrics_prompt": "oh no"}
+        , {"model": "minimax-music-v26", "prompt": "a sad song", "force_instrumental": True}
+    ]
+    # ACE-Step takes optional lyrics: a bare prompt reaches the approval.
+    await entry["handler"]({"prompt": "a sad song", "model": "ACE-Step"}, engine)
+    assert hands[-1]["body"] == {"model": "ace-step-15", "prompt": "a sad song", "duration_seconds": 60}
+    # The model parameter names the models under the rule.
+    description = entry["parameters"]["properties"]["model"]["description"]
+    assert "Models that need lyrics or the instrumental dial: MiniMax." in description
 
 
 async def test_the_music_tool_names_a_missing_approval_flow() -> None:
