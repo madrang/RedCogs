@@ -765,6 +765,9 @@ def _music_tool(ceiling: float | None = None) -> dict:
         prompt_limit = constraints.get("prompt")
         if prompt_limit is not None and len(prompt) > prompt_limit:
             return f"Error: the prompt is over the {prompt_limit}-character limit of the model {preset_name}."
+        prompt_min = constraints.get("min_prompt")
+        if prompt_min is not None and len(prompt) < prompt_min:
+            return f"Error: the prompt is under the {prompt_min}-character minimum of the model {preset_name}."
         body = {"model": model, "prompt": prompt}
         lyrics = str(arguments.get("lyrics") or "").strip()
         lyrics_limit = constraints.get("lyrics")

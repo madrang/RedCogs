@@ -106,6 +106,46 @@ def analyze_image_tool(model: str, validate=None) -> dict:
     }
 
 
+# The cap of the refused-field lines that follow the error string of a REST error body.
+ERROR_DETAIL_MAX_CHARS = 500
+
+
+def _refusal_lines(node, path: str = "") -> list:
+    """The `_errors` lines of a details object, each under its key path."""
+    lines = []
+    if not isinstance(node, dict):
+        return lines
+    for error in node.get("_errors") or ():
+        lines.append(f"{path}: {error}" if path else str(error))
+    for key, value in node.items():
+        if key != "_errors":
+            lines.extend(_refusal_lines(value, f"{path}.{key}" if path else str(key)))
+    return lines
+
+
+def error_detail(parsed, body: str) -> str:
+    """The cause text of a REST error body for the log and the caller.
+    The Venice DetailedError pairs the `error` string with the fields it refuses:
+    `issues` carries the path and the message of each refusal, and `details`
+    carries an `_errors` line under the key of each.
+    The lines follow the error string, one line per refusal.
+    A body without the error string clips to its first 500 characters."""
+    if not isinstance(parsed, dict) or not isinstance(parsed.get("error"), str):
+        return body[:500]
+    error = parsed["error"]
+    lines = []
+    for issue in parsed.get("issues") or ():
+        if isinstance(issue, dict) and issue.get("message"):
+            path = ".".join(str(step) for step in issue.get("path") or ())
+            lines.append(f"{path}: {issue['message']}" if path else str(issue["message"]))
+    lines.extend(_refusal_lines(parsed.get("details")))
+    # The two sources name the same fields, and a line can repeat the error string.
+    lines = list(dict.fromkeys(line for line in lines if line and line != error))
+    if not lines:
+        return error
+    return f"{error}: {'; '.join(lines)[:ERROR_DETAIL_MAX_CHARS]}"
+
+
 class Provider:
     """Base class for one chat provider.
 

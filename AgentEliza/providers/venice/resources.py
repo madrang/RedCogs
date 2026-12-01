@@ -145,7 +145,9 @@ def _music_text(ratio: float | None = None) -> str:
             dials.append("force instrumental")
         if dials:
             line += f" — {', '.join(dials)}"
-        line += f" — prompt limit {constraint.get('prompt', VENICE_PROMPT_MAX_CHARS)} characters"
+        limit = constraint.get("prompt", VENICE_PROMPT_MAX_CHARS)
+        floor = constraint.get("min_prompt")
+        line += f" — prompt {floor} to {limit} characters" if floor is not None else f" — prompt limit {limit} characters"
         enabled = ceiling is None or entry["cost"] <= ceiling
         line += " — enabled" if enabled else " — disabled"
         longest = longest_song(model, ceiling) if enabled else None

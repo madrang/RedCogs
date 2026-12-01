@@ -106,7 +106,7 @@ def test_the_music_document_carries_the_live_enable_state() -> None:
     assert "a song request stays enabled at or under $0.03, and a longer song costs more" in text
     assert (
         "- ACE-Step (ace-step-15) — $0.03 a song — lyrics to 4096 characters, duration 60-210 s, default 60 s — "
-        "prompt limit 512 characters — enabled — reachable up to 60 s at the credit ratio"
+        "prompt 10 to 512 characters — enabled — reachable up to 60 s at the credit ratio"
     ) in text
     assert (
         "- Sonilo (sonilo-v1-1-music) — $0.25875 a song — duration 1-600 s, default 90 s — "
@@ -120,11 +120,11 @@ def test_the_music_document_carries_the_live_enable_state() -> None:
     ) in text
     assert (
         "- MiniMax (minimax-music-v26) — $0.18 a song — lyrics to 1000 characters, force instrumental — "
-        "prompt limit 300 characters — enabled"
+        "prompt 10 to 300 characters — enabled"
     ) in text
     assert (
         "- ElevenLabs (elevenlabs-music-v2-5) — $0.69 a song — duration 3-600 s, default 60 s, force instrumental — "
-        "prompt limit 4096 characters — disabled"
+        "prompt 10 to 4096 characters — disabled"
     ) in text
 
 

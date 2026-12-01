@@ -637,7 +637,7 @@ async def test_the_song_tool_refuses_a_request_over_the_live_ceiling() -> None:
     entry = _song_tool(0.03)
     # The floor band admits the shortest song alone: a longer song stays
     # before the approval, and the refusal names what the ceiling admits.
-    answer = await entry["handler"]({"prompt": "x", "duration_seconds": 90}, engine)
+    answer = await entry["handler"]({"prompt": "a sad song", "duration_seconds": 90}, engine)
     assert answer.startswith(
         "Error: the song costs $0.04 on ACE-Step, over the music ceiling of $0.03: "
         "the bundled credit allowance runs low. Reachable now: ACE-Step up to 60 s. "
@@ -645,7 +645,7 @@ async def test_the_song_tool_refuses_a_request_over_the_live_ceiling() -> None:
     assert "harness:///provider/music.md" in answer
     assert hands == []
     # The blank model takes the admitted default at its default length.
-    answer = await entry["handler"]({"prompt": "x"}, engine)
+    answer = await entry["handler"]({"prompt": "a sad song"}, engine)
     assert answer.startswith("The song request")
     assert (hands[0]["preset"], hands[0]["cost"]) == ("ACE-Step", 0.03)
     # A remembered preset outside the frozen list resolves through the full
@@ -656,7 +656,7 @@ async def test_the_song_tool_refuses_a_request_over_the_live_ceiling() -> None:
     assert hands[-1]["preset"] == "Lyria"
     # No live ceiling admits every song.
     engine.media_ceiling = _ceiling_of({})
-    answer = await entry["handler"]({"prompt": "x", "duration_seconds": 210}, engine)
+    answer = await entry["handler"]({"prompt": "a sad song", "duration_seconds": 210}, engine)
     assert answer.startswith("The song request")
     assert hands[-1]["body"]["duration_seconds"] == 210
 
@@ -670,11 +670,34 @@ async def test_the_music_tool_refuses_the_dials_a_model_lacks() -> None:
     entry = tools["generate_song"]
     assert (await entry["handler"]({"prompt": "x", "model": "Lyria", "lyrics": "la"}, engine)).startswith("Error: the model Lyria takes no lyrics.")
     assert (await entry["handler"]({"prompt": "x", "model": "Seed Audio", "duration_seconds": 60}, engine)).startswith("Error: the model Seed Audio takes no duration dial.")
-    assert (await entry["handler"]({"prompt": "x", "model": "ACE-Step", "instrumental": True}, engine)).startswith("Error: the model ACE-Step takes no force_instrumental dial.")
+    assert (await entry["handler"]({"prompt": "a sad song", "model": "ACE-Step", "instrumental": True}, engine)).startswith("Error: the model ACE-Step takes no force_instrumental dial.")
     assert (await entry["handler"]({"prompt": "x", "model": "nope"}, engine)).startswith("Error: unknown song model nope.")
     assert "harness:///provider/music.md" in await entry["handler"]({"prompt": "x", "model": "nope"}, engine)
     assert (await entry["handler"]({"prompt": "x" * 5001, "model": "Lyria"}, engine)).startswith("Error: the prompt is over the 5000-character limit")
     assert (await entry["handler"]({"prompt": "x", "model": "Sonilo", "duration_seconds": 900}, engine)).startswith("Error: the duration_seconds of Sonilo")
+
+
+async def test_the_music_tool_refuses_a_prompt_under_the_floor() -> None:
+    quotes: list = []
+
+    async def api_post(path, *, json_body=None, data=None, binary=False, timeout=120):
+        quotes.append((path, json_body))
+        return {"quote": 0.18}, {}
+
+    engine = SimpleNamespace(api_post=api_post, request_song=None)
+    entry = _song_tool()
+    # MiniMax, ACE-Step, and ElevenLabs read a floor of 10 characters: the
+    # refusal stays before the quote.
+    for preset in ("MiniMax", "ACE-Step", "ElevenLabs"):
+        answer = await entry["handler"]({"prompt": "a sad son", "model": preset}, engine)
+        assert answer == f"Error: the prompt is under the 10-character minimum of the model {preset}."
+    assert quotes == []
+    # A prompt at the floor prices, and a model without the floor entry keeps
+    # the non-empty rule alone.
+    for preset in ("MiniMax", "Lyria"):
+        answer = await entry["handler"]({"prompt": "a sad song", "model": preset}, engine)
+        assert answer == "Error: the song approval is not available here."
+    assert [body for _path, body in quotes] == [{"model": "minimax-music-v26"}, {"model": "lyria-3-pro"}]
 
 
 async def test_the_music_tool_names_a_missing_approval_flow() -> None:

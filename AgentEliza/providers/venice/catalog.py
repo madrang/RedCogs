@@ -209,7 +209,7 @@ VENICE_IMAGE_DARK_MAX = 8
 # Seed Audio takes no duration dial (the quote body refuses the field): it prices per second of output, the
 # length rides the prompt, and its entry holds the bare-request quote.
 # The generation flow is asynchronous — quote, queue (POST /audio/queue), poll (POST /audio/retrieve), then
-# complete (POST /audio/complete) after the download. No tool rides the catalog yet.
+# complete (POST /audio/complete) after the download. The `generate_song` tool rides the catalog.
 # The lyrics trait: the model takes custom lyrics (lyrics_prompt of the queue body).
 # The instrumental trait: the model generates no vocals.
 # Source: the live music list (GET /models?type=music needs no key).
@@ -225,6 +225,7 @@ VENICE_MUSIC_MODELS = {
 # The request dials and text limits of each curated music model (model_spec of the live list).
 # Keys per model id:
 #   - prompt: the promptCharacterLimit.
+#   - min_prompt: the min_prompt_length, present only on a model with a floor above one character.
 #   - lyrics: the lyricsCharacterLimit, present only on a model that takes lyrics_prompt.
 #   - duration: the (minimum, maximum, default) of duration_seconds, present only on a model that takes the dial.
 #   - instrumental: True on a model that takes force_instrumental.
@@ -233,9 +234,9 @@ VENICE_MUSIC_CONSTRAINTS = {
     "sonilo-v1-1-music": {"prompt": 4096, "duration": (1, 600, 90)}
   , "seed-audio-1-0": {"prompt": 3000}
   , "lyria-3-pro": {"prompt": 5000}
-  , "minimax-music-v26": {"prompt": 300, "lyrics": 1000, "instrumental": True}
-  , "ace-step-15": {"prompt": 512, "lyrics": 4096, "duration": (60, 210, 60)}
-  , "elevenlabs-music-v2-5": {"prompt": 4096, "duration": (3, 600, 60), "instrumental": True}
+  , "minimax-music-v26": {"prompt": 300, "min_prompt": 10, "lyrics": 1000, "instrumental": True}
+  , "ace-step-15": {"prompt": 512, "min_prompt": 10, "lyrics": 4096, "duration": (60, 210, 60)}
+  , "elevenlabs-music-v2-5": {"prompt": 4096, "min_prompt": 10, "duration": (3, 600, 60), "instrumental": True}
 }
 # The price of a song by its length on the models that price by the second (the pricing of the live list, read 2026-11-27).
 # buckets maps a length in seconds to the price of the bucket that ends there. per_second prices a length by the second.

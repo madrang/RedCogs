@@ -24,6 +24,7 @@ from .music import SongManager
 from .pages import paginate
 from .polls import PollManager
 from .providers import DEFAULT_PROVIDER, PROVIDERS, provider_for, provider_named
+from .providers.base import error_detail
 from .providers.venice import (
     credit_ratio, next_refill
   , VENICE_CREDIT_ROUTING_FLOOR, VENICE_EDIT_MODELS, VENICE_IMAGE_MODELS, VENICE_MUSIC_MODELS,
@@ -681,8 +682,7 @@ class Eliza(commands.Cog):
                             return raw, response.headers
                         if isinstance(parsed, dict):
                             return parsed, response.headers
-                    error = parsed.get("error") if isinstance(parsed, dict) else None
-                    detail = error if isinstance(error, str) else body[:500]
+                    detail = error_detail(parsed, body)
                     if response.status == 401:
                         log.warning("The provider rejected the API key (401) at %s.", path)
                         raise ChatError(
