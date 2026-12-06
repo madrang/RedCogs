@@ -45,6 +45,26 @@ def test_inject_summary_places_the_exchange_after_the_system_message() -> None:
     assert session.size == sum(Session._size_of(message) for message in session.messages)
 
 
+def test_drop_turns_keeps_the_system_message_and_the_summary() -> None:
+    session = Session("user")
+    session.summary = "The summary."
+    session.start_context("system")
+    session.append("user", "one")
+    session.append("assistant", [{"type": "text", "text": "two"}, {"type": "image_url", "image_url": {"url": "data:image/png;base64,AAAA"}}])
+    session.seen_users.add(7)
+    session.last_prompt_tokens = 500
+    session.drop_turns()
+    # The system message alone stays, the size follows it, and the summary
+    # waits for the context that injects it.
+    assert [message["role"] for message in session.messages] == ["system"]
+    assert session.size == len("system")
+    assert session.summary == "The summary."
+    assert session.seen_users == set()
+    assert session.last_prompt_tokens == 0
+    session.inject_summary()
+    assert [message["role"] for message in session.messages] == ["system", "user", "assistant"]
+
+
 async def test_parallel_sessions_do_not_serialize() -> None:
     history = History(_NoMemory())
     sessions = [await history.get(channel, "guild") for channel in (1, 2, 3)]

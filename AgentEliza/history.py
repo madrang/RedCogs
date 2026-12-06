@@ -278,6 +278,19 @@ class Session:
         self.last_compaction = self.last_active = time.monotonic()
         self.last_prompt_tokens = 0
 
+    def drop_turns(self) -> None:
+        """Drop every turn of the context and keep the system message.
+
+        The provider refused the whole context as too large, so no condense of it can run.
+        The stored summary stays: the caller injects it as on a fresh session.
+        The real prompt size reads unknown again, and the memory notes of the users join the next context.
+        """
+        self.messages = self.messages[:1]
+        self.size = self._size_of(self.messages[0]) if self.messages else 0
+        self.seen_users.clear()
+        self.last_prompt_tokens = 0
+        self.touch()
+
 
 class History:
     """The conversation sessions of the AgentEliza cog, in memory only.

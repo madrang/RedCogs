@@ -52,12 +52,18 @@ def test_the_chat_document_marks_the_live_routing_reach() -> None:
         "- Kimi (kimi-k3-1-pro) — $47.2 — long context, vision, coding, thorough answers, writing — reachable"
     ) in text
     assert "- GLM 1M (z-ai-glm-5-3) — $47.95 — long context, coding, thorough answers — unreachable" in text
+    # The enabled Gemini 4 trio reads unreachable at the open routing: no
+    # contest lands on it, and the marker names it enabled.
+    open_text = entries_by_uri()["provider/models.md"]["build"]()
+    assert (
+        "- Gemini Neon (gemini-4-neon) — $76.125 — long context, vision, reasoning — unreachable"
+    ) in open_text
     # The unknown ratio keeps the routing open.
     assert "The credit ratio reads unknown" in entries_by_uri()["provider/models.md"]["build"]()
     # Under the gate band the bar slides: the state line names the live
     # bar, and the presets priced over it read unreachable.
     gated = entries_by_uri({"ratio": 1.2})["provider/models.md"]["build"]()
-    assert "the chat routing runs under a $26.00 cost bar" in gated
+    assert "the chat routing runs under a $25.94 cost bar" in gated
     assert (
         "- Kimi (kimi-k3-1-pro) — $47.2 — long context, vision, coding, thorough answers, writing — unreachable"
     ) in gated

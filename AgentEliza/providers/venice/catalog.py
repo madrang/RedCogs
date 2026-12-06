@@ -328,17 +328,19 @@ VENICE_FIXED_TOOLS = (
 # An entry may carry tool_filter, the names of the only tools its models may carry: the engine drops every other tool, the MCP set included.
 # An entry may carry mcp False: the model takes no MCP server tools, the harness and provider tools stay (the Gemini backend rejects the schema keywords of the user servers).
 # An entry may carry vision_images, the image ceiling of one request on the model: the engine drops the oldest image parts of a request over it.
-# The key names a backend limit below the published spec, read from a live refusal.
+# The key names a backend limit below the published spec, read from a live refusal, or the published rule of a model whose spec reads supportsMultipleImages false: one image a request.
 # An entry may carry negative_traits, the quirks its models carry: a narrow tool surface, an eager reader, stiff prose. The names never join a request
 # (the decision flow and the environment tool ask for capabilities alone). The selection scores them through VENICE_ROUTING_QUIRK_MALUS. They also exist
 # for the agent-facing notes and for the prompt patches that may come to compensate the quirks we want to avoid.
-# An entry may carry intelligence_index, the Artificial Analysis Intelligence Index score of its model (v5.0.1, read 2026-11-18). An entry without the key
+# An entry may carry intelligence_index, the Artificial Analysis Intelligence Index score of its model (v5.0.1, read 2026-11-18, or v5.0.2 where the comment of the entry names it). An entry without the key
 # reads the mean of the enabled scores at selection: the relay products and the unlisted builds sit outside the index. The selection weighs the score
 # through VENICE_ROUTING_INTELLIGENCE_SPAN.
 # The comment on each entry names the release date of its model ids (the created field of the live list).
 VENICE_CHAT_PRESETS = {
     "DeepSeek Lite": {
         # No coding trait (the operator's call): a coding request upgrades to Flash or Pro, the next presets that carry it.
+        # Retiring Soon: Venice removes the model on Dec 23, 2026.
+        # The live list reads autoRemap true and names deepseek-v4-1-flash-1017 as the replacement.
         "normal": "deepseek-v4-flash-0731"  # released Jul 31, 2026
       , "traits": ["long context", "concise answers", "writing"]
       , "cost": 3.668
@@ -361,11 +363,10 @@ VENICE_CHAT_PRESETS = {
   , "Gemma": {
         # The fixed tool list stays under the model cap of 20 tool definitions.
         "normal": "google-gemma-4-31b-it"  # released Apr 3, 2026
-      , "traits": ["vision", "reasoning", "nsfw", "imagination"]
+      , "traits": ["vision", "reasoning", "imagination"]
       , "cost": 7.74
       , "intelligence_index": 4
       , "negative_traits": ["narrow tools"]
-      , "nsfw": "gemma-4-uncensored"  # released Apr 13, 2026
       , "tool_filter": VENICE_FIXED_TOOLS
       # Disabled, Limited tools impact users.
       , "disabled": True
@@ -376,30 +377,31 @@ VENICE_CHAT_PRESETS = {
       , "cost": 22.125
       , "intelligence_index": 31
       , "mcp": False
+      , "vision_images": 1  # the live spec reads supportsMultipleImages false (read 2026-12-06): one image rides a request
     }
     , "Gemini Hydrogen": {
-        # Disabled, untested - 1M Ctx. The cheapest tier of the Gemini 4 line.
+        # 1M Ctx. The cheapest tier of the Gemini 4 line.
         "normal": "gemini-4-hydrogen"  # released Nov 13, 2026
       , "traits": ["long context", "vision", "reasoning"]
       , "cost": 38.0625
       , "intelligence_index": 54
-      , "disabled": True
+      , "vision_images": 1  # the live spec reads supportsMultipleImages false (read 2026-12-06): one image rides a request
     }
     , "Gemini Carbon": {
-        # Disabled, untested - 1M Ctx. The mid tier of the Gemini 4 line.
+        # 1M Ctx. The mid tier of the Gemini 4 line.
         "normal": "gemini-4-carbon"  # released Nov 9, 2026
       , "traits": ["long context", "vision", "reasoning"]
-      , "cost": 50.75
+      , "cost": 101.5
       , "intelligence_index": 60
-      , "disabled": True
+      , "vision_images": 1  # the live spec reads supportsMultipleImages false (read 2026-12-06): one image rides a request
     }
     , "Gemini Neon": {
-        # Disabled, untested - 1M Ctx. The top tier of the Gemini 4 line.
+        # 1M Ctx. The top tier of the Gemini 4 line.
         "normal": "gemini-4-neon"  # released Nov 18, 2026
       , "traits": ["long context", "vision", "reasoning"]
       , "cost": 76.125
       , "intelligence_index": 61
-      , "disabled": True
+      , "vision_images": 1  # the live spec reads supportsMultipleImages false (read 2026-12-06): one image rides a request
     }
 
     # Meta
@@ -452,10 +454,11 @@ VENICE_CHAT_PRESETS = {
 
     # Thinking Machines
   , "Inkling": {
-        "normal": "inkling"  # released Jul 16, 2026
+        # The index score reads the v5.0.2 scale (read 2026-12-06).
+        "normal": "inkling-2-mini"  # released Nov 23, 2026
       , "traits": ["vision", "concise answers"]
-      , "cost": 34.0875
-      , "intelligence_index": 12
+      , "cost": 3.524
+      , "intelligence_index": 20
     }
 
     # MoonshotAI
@@ -467,6 +470,14 @@ VENICE_CHAT_PRESETS = {
     }
 
     # Alibaba
+  , "Qwen 4 Lite": {
+        # A sparse MoE of 35B total and 3B active parameters.
+        # The index score reads the v5.0.2 scale (read 2026-12-06).
+        "normal": "qwen-4-35b-a3b"  # 500K Ctx, released Dec 3, 2026
+      , "traits": ["vision", "coding", "reasoning"]
+      , "cost": 0.78
+      , "intelligence_index": 25
+    }
   , "Qwen Lite": {
         # No coding trait: a coding request upgrades to Qwen Max.
         "normal": "qwen-3-8-flash"  # 1M Ctx, released Sep 9, 2026
@@ -508,12 +519,12 @@ VENICE_CHAT_PRESETS = {
 
     # MiniMaxAI
   , "MiniMax": {
-        # Disabled, untested - 1M Ctx.
-        "normal": "minimax-m3-1-flash"  # released Oct 17, 2026
+        # 1M Ctx.
+        # The index score reads the v5.0.2 scale (read 2026-12-05).
+        "normal": "minimax-m4"  # released Dec 2, 2026
       , "traits": ["vision", "coding", "reasoning"]
-      , "cost": 4.2375
-      , "intelligence_index": 29
-      , "disabled": True
+      , "cost": 20.0
+      , "intelligence_index": 47
     }
 
     # Xiaomi
@@ -553,16 +564,10 @@ VENICE_CHAT_PRESETS = {
     }
 
     # NVIDIA
-  , "Nemotron Nano": {
-        "normal": "nvidia-nemotron-3-nano-30b-a3b"  # released Jan 26, 2026
-      , "traits": []
-      , "cost": 1.2
-    }
-  , "Nemotron Ultra": {
-        "normal": "nvidia-nemotron-3-ultra-550b-a55b"  # released Jun 3, 2026
+  , "Nemotron Lightning": {
+        "normal": "nvidia-nemotron-3-5-lightning-30b-a3b"  # released Nov 27, 2026
       , "traits": ["reasoning"]
-      , "cost": 23
-      , "intelligence_index": 12
+      , "cost": 1.2
     }
   , "Nemotron Super": {
         # Disabled, untested - 262K Ctx.
@@ -571,6 +576,34 @@ VENICE_CHAT_PRESETS = {
       , "cost": 5.54
       , "intelligence_index": 14
       , "disabled": True
+    }
+  , "Nemotron Ultra": {
+        # Retiring Soon: Venice removes the model on Dec 23, 2026.
+        # The live list reads autoRemap true and names nvidia-nemotron-3-5-super-vl-120b-a12b as the replacement.
+        "normal": "nvidia-nemotron-3-ultra-550b-a55b"  # released Jun 3, 2026
+      , "traits": ["reasoning"]
+      , "cost": 23
+      , "intelligence_index": 12
+    }
+
+    # Amazon
+  , "Ergo": {
+        # 1M Ctx.
+        # The index score reads the v5.0.2 scale (read 2026-12-06).
+        "normal": "amazon-ergo-1-0"  # released Dec 1, 2026
+      , "traits": ["long context", "coding", "reasoning"]
+      , "cost": 16.98
+      , "intelligence_index": 38
+    }
+
+    # Tencent
+  , "Hy4": {
+        # 1M Ctx.
+        # The index score reads the v5.0.2 scale (read 2026-12-06).
+        "normal": "hy4"  # released Nov 24, 2026
+      , "traits": ["long context", "coding", "reasoning"]
+      , "cost": 19.10125
+      , "intelligence_index": 35
     }
 
     # Abliteration
@@ -645,7 +678,6 @@ VENICE_CHAT_COMPLETION_TOKENS = {
   , "deepseek-v4-pro": 32768
   , "deepseek-v4-pro-0813": 262144
   , "google-gemma-4-31b-it": 16384
-  , "gemma-4-uncensored": 8192
   , "gemini-3-8-flash": 65536
   , "gemini-4-hydrogen": 65536
   , "gemini-4-carbon": 65536
@@ -653,8 +685,9 @@ VENICE_CHAT_COMPLETION_TOKENS = {
   , "z-ai-glm-5-3-flash": 131072
   , "glm-5-3-flash-uncensored": 131072
   , "z-ai-glm-5-3": 131072
-  , "inkling": 65536
+  , "inkling-2-mini": 131072
   , "kimi-k3-1-pro": 131072
+  , "qwen-4-35b-a3b": 65536
   , "qwen-3-8-flash": 131072
   , "qwen-3-8-27b": 65536
   , "qwen-4-max": 393216
@@ -668,14 +701,16 @@ VENICE_CHAT_COMPLETION_TOKENS = {
   , "olafangensan-glm-4.7-flash-heretic": 24000
   , "venice-uncensored-1-2": 8192
   , "grok-4-7": 200000
-  , "minimax-m3-1-flash": 131072
+  , "minimax-m4": 131072
   , "mercury-3": 131072
   , "xiaomi-mimo-v2-6-flash": 131072
   , "seed-2-1-turbo": 65536
   , "mistral-small-3-2-24b-instruct": 16384
-  , "nvidia-nemotron-3-nano-30b-a3b": 16384
-  , "nvidia-nemotron-3-ultra-550b-a55b": 32768
+  , "nvidia-nemotron-3-5-lightning-30b-a3b": 32768
   , "nvidia-nemotron-3-5-super-vl-120b-a12b": 102400
+  , "nvidia-nemotron-3-ultra-550b-a55b": 32768
   , "abliteration-abliterated-model-large-v2": 32768
-  , "abliteration-abliterated-model-large-flash": 131072
+   , "abliteration-abliterated-model-large-flash": 131072
+  , "amazon-ergo-1-0": 131072
+  , "hy4": 64000
 }

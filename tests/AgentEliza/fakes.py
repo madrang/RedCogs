@@ -150,6 +150,7 @@ class FakePreset:
 
     cache_ttl = 300
     vision_models: set = set()
+    vision_images: dict = {}
 
     def __init__(self, native=(), context_lengths=None, fallback=None, tool_filter=None, mcp=True):
         self._native = list(native)
@@ -178,7 +179,7 @@ class FakePreset:
         return self._tool_filter
 
     def vision_image_limit(self, model):
-        return None
+        return self.vision_images.get(model)
 
     def mcp_tools_allowed(self, model):
         return self._mcp

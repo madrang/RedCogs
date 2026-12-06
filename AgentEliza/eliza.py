@@ -561,6 +561,8 @@ class Eliza(commands.Cog):
         message}` with an optional `contentFilter` array. The presence of
         `contentFilter` marks a provider content filter rejection, whatever
         the status code.
+        A 413 raises the kind payload_too_large: a proxy refused the
+        request body before the API read it.
         """
         if self.session is None or self.session.closed:
             self.session = self._new_session()
@@ -618,9 +620,20 @@ class Eliza(commands.Cog):
                     if response.status == 429:
                         log.warning("The API rate limit is reached (429): %s", data)
                         raise ChatError("rate_limit", "The API rate limit is reached. Try again later.", raw=data)
+                    if response.status == 413:
+                        # A proxy in front of the API answers the status with
+                        # a page, not the JSON envelope: the body text names
+                        # the cause when the envelope is absent.
+                        detail = _error_message(data) or data or body[:200]
+                        log.warning("The API refused the request as too large (413) on model %s: %s", payload.get("model"), detail)
+                        raise ChatError(
+                            "payload_too_large"
+                            , f"The API refused the request as too large (HTTP 413): {detail}"
+                            , raw=data,
+                        )
                     if response.status != 200 or not data:
-                        log.warning("The API request failed (HTTP %s): %s", response.status, data)
-                        detail = _error_message(data) or data
+                        log.warning("The API request failed (HTTP %s): %s", response.status, data if data is not None else body[:500])
+                        detail = _error_message(data) or data or body[:200]
                         raise ChatError("http", f"The API returned an error (HTTP {response.status}): {detail}", raw=data)
                     return data
             except (aiohttp.ClientError, asyncio.TimeoutError) as e:

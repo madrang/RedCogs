@@ -68,6 +68,10 @@ def _drop_overcap_images(messages: list, cap: int) -> None:
 # The text that stands in for a message that held images and no text, on a request model that reads no images.
 IMAGE_OFF_TEXT = "[harness] this message held images and no text. This model reads no images."
 
+# The text that stands in for a message that held images and no text, after
+# a strip dropped the parts for good.
+IMAGE_DROPPED_TEXT = "[harness] this message held images and no text. The images were dropped from the context."
+
 def reads_images(preset, model: str) -> bool:
     """Whether a request model accepts image parts in the chat contract.
        The vision set of the provider names these models, and a preset name resolves to its id first.
@@ -97,6 +101,41 @@ def text_parts_only(messages: list) -> list:
         else:
             readable.append({**message, "content": [{"type": "text", "text": IMAGE_OFF_TEXT}]})
     return readable
+
+
+def _image_weight(messages: list) -> tuple[int, int]:
+    """The image parts of a message list: their count and the characters of their data URIs."""
+    parts = [
+        part
+        for message in messages if isinstance(message.get("content"), list)
+        for part in message["content"]
+        if isinstance(part, dict) and part.get("type") == "image_url"
+    ]
+    return len(parts), sum(len(str((part.get("image_url") or {}).get("url") or "")) for part in parts)
+
+
+def _strip_image_parts(messages: list) -> int:
+    """Drop every image part of a message list, in place.
+
+    The records lose the parts for good: the session keeps the text parts alone.
+    A message that held images and no text carries a text in their place.
+    The return value counts the dropped parts.
+    """
+    dropped = 0
+    for message in messages:
+        content = message.get("content")
+        if not isinstance(content, list):
+            continue
+        kept = [
+            part for part in content
+            if not (isinstance(part, dict) and part.get("type") == "image_url")
+        ]
+        if len(kept) == len(content):
+            continue
+        dropped += len(content) - len(kept)
+        message["content"] = kept or [{"type": "text", "text": IMAGE_DROPPED_TEXT}]
+    return dropped
+
 
 # The image mime type of a file extension, for the data URIs of posted
 # files (the Discord attachments name theirs through the content type).
@@ -891,6 +930,10 @@ class ChatEngine:
         # yields it as the leading segment, so the user always sees the
         # error even when the fallback rescues the request.
         overload_notice = []
+        # A staged reset notice: the wrapper fills it when the provider
+        # refused the request as too large and the reply moved to a new
+        # context. The reply loop yields it ahead of the model text.
+        reset_notice = []
 
         async def send(request_payload):
             """One chat request to the API.
@@ -902,6 +945,60 @@ class ChatEngine:
                 api_key, {**request_payload, "messages": text_parts_only(request_payload.get("messages") or [])}
             )
 
+        async def retry_on_a_new_context(request_payload, error):
+            """The retry of a request the provider refused as too large.
+
+            The session drops its turns and keeps the system message.
+            The stored summary joins as on a fresh session.
+            The request carries this turn and the tool exchange of this reply.
+            The exchange loses its image parts for good.
+            A second refusal strips the images of the turn too: the text answers alone.
+            A failed retry raises an error that names the dropped turns.
+            """
+
+            def fail(again: ChatError) -> ChatError:
+                """The error of a failed retry: the kind and the raw answer stay, and the text names the dropped turns."""
+                return ChatError(
+                    again.kind
+                    , f"{again}\nA too-large refusal dropped the earlier turns of this conversation. "
+                      "The next message starts a new context."
+                    , raw=again.raw,
+                )
+
+            # The weight reads the wire: a model that reads no images sends the
+            # text parts alone, so its stored images never reached the proxy.
+            wire = request_payload.get("messages") if reads_images(preset, request_payload.get("model") or "") else []
+            count, image_chars = _image_weight(wire or [])
+            log.warning(
+                "The provider refused the request as too large: session %s drops its turns and the reply retries "
+                "on a new context (%d request characters, %d image parts, %d image characters)."
+                , label, len(json.dumps(request_payload, ensure_ascii=False)), count, image_chars,
+            )
+            session.drop_turns()
+            if session.summary:
+                session.inject_summary()
+            _strip_image_parts(exchange)
+            messages[:] = [*session.messages, *additions, *exchange]
+            reset_notice.append(
+                f"⚠️ {error}\n"
+                f"The refused request held {count} image part{'s' if count != 1 else ''}. "
+                "The earlier turns of this conversation were dropped, and this reply starts a new context."
+            )
+            try:
+                return await send(request_payload)
+            except ChatError as again:
+                # A strip that drops nothing leaves the retry equal to the
+                # refused request, so the error stands.
+                if again.kind != "payload_too_large" or not _strip_image_parts(additions):
+                    raise fail(again) from again
+            # The turn carries the weight: its images leave too.
+            messages[:] = [*session.messages, *additions, *exchange]
+            reset_notice[-1] += "\nThe images of this message were dropped too: the reply reads its text alone."
+            try:
+                return await send(request_payload)
+            except ChatError as again:
+                raise fail(again) from again
+
         async def chat_with_overload_fallback(request_payload):
             """One reply-path chat request with the overload fallback: a
             rate-limit or HTTP error that names model overload moves the
@@ -912,7 +1009,9 @@ class ChatEngine:
             compacts the session at the move, and the retry rides the
             compacted context. The error still reaches the user: the
             notice is staged with the fallback name and yields ahead of
-            the answer. Any other failure passes through."""
+            the answer. A request the provider refuses as too large drops
+            the turns of the session and retries on a new context.
+            Any other failure passes through."""
             if image_cap is not None:
                 # The images of one request sit under the model ceiling.
                 # The oldest parts drop for good: the session records lose
@@ -922,6 +1021,8 @@ class ChatEngine:
             try:
                 return await send(request_payload)
             except ChatError as e:
+                if e.kind == "payload_too_large":
+                    return await retry_on_a_new_context(request_payload, e)
                 overloaded = (
                     e.kind in ("rate_limit", "http")
                     and isinstance(e.raw, dict)
@@ -975,6 +1076,9 @@ class ChatEngine:
             if overload_notice:
                 # The overload notice leads the reply, ahead of any model text.
                 yield overload_notice.pop(0)
+            if reset_notice:
+                # The reset notice follows it, ahead of any model text.
+                yield reset_notice.pop(0)
             round_usage = data.get("usage") or {}
             for key in usage:
                 usage[key] += round_usage.get(key) or 0
@@ -1135,6 +1239,9 @@ class ChatEngine:
         if overload_notice:
             # The overload notice leads the reply, ahead of the closing text.
             yield overload_notice.pop(0)
+        if reset_notice:
+            # The reset notice follows it, ahead of the closing text.
+            yield reset_notice.pop(0)
         round_usage = data.get("usage") or {}
         for key in usage:
             usage[key] += round_usage.get(key) or 0

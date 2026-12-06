@@ -6,14 +6,15 @@ from datetime import datetime, timezone
 from types import SimpleNamespace
 
 import discord
+import pytest
 
 from AgentEliza.history import History
-from AgentEliza.llm_chat import ChatEngine, ChatError, IncomingMessage
+from AgentEliza.llm_chat import IMAGE_DROPPED_TEXT, ChatEngine, ChatError, IncomingMessage, _image_weight, _strip_image_parts
 from AgentEliza.llm_compress import Compressor
 from AgentEliza.providers.base import analyze_image_impl
 from tests.AgentEliza.fakes import (
     FakeApi, FakeBot, FakeCompactor, FakeConfig, FakeHarnessTools, FakeMCP,
-    FakeMemory, FakePreset, FakeScopeStats,
+    FakeMemory, FakePreset, FakeResponse, FakeScopeStats,
 )
 
 
@@ -462,6 +463,235 @@ async def test_a_second_overload_move_in_one_reply_keeps_the_exchange() -> None:
     assert [message["role"] for message in retry["messages"]] == ["system", "user", "assistant", "tool"]
     assert retry["messages"][1]["content"].endswith("Madrang <@7>: again")
     assert retry["messages"][3]["tool_call_id"] == retry["messages"][2]["tool_calls"][0]["id"]
+
+
+def too_large() -> ChatError:
+    """The classified error of a request a proxy refused as too large."""
+    return ChatError("payload_too_large", "The API refused the request as too large (HTTP 413): Request Entity Too Large", None)
+
+
+def test_strip_image_parts_drops_the_images_in_place() -> None:
+    url_a = "data:image/png;base64,AAAA"
+    url_b = "data:image/png;base64,BBBB"
+    turn = {"role": "user", "content": [{"type": "text", "text": "look"}, {"type": "image_url", "image_url": {"url": url_a}}]}
+    note = {"role": "user", "content": [{"type": "image_url", "image_url": {"url": url_b}}]}
+    plain = {"role": "assistant", "content": "text"}
+    messages = [turn, note, plain]
+    assert _image_weight(messages) == (2, len(url_a) + len(url_b))
+    # The strip drops the parts in place: a turn keeps its text, a message
+    # of images alone gains the stand-in text, a plain message stays.
+    assert _strip_image_parts(messages) == 2
+    assert turn["content"] == [{"type": "text", "text": "look"}]
+    assert note["content"] == [{"type": "text", "text": IMAGE_DROPPED_TEXT}]
+    assert plain["content"] == "text"
+    assert _image_weight(messages) == (0, 0)
+    assert _strip_image_parts(messages) == 0
+
+
+async def test_a_too_large_request_drops_the_turns_and_retries_on_a_new_context() -> None:
+    api = FakeApi([close("Hello there."), close("Second answer."), too_large(), close("Rescued.")])
+    engine = build_engine(api)
+    await drain(engine, "hi")
+    await drain(engine, "second")
+    session = engine.history.sessions[7]
+    session.summary = "The earlier summary."
+    assert [message["role"] for message in session.messages] == ["system", "user", "assistant", "user", "assistant"]
+    # The third request fails as too large: the session drops its turns,
+    # the stored summary joins as on a fresh session, and the retry carries
+    # this turn alone. The notice leads the reply.
+    segments = await drain(engine, "third")
+    assert segments[0].startswith("⚠️ The API refused the request as too large (HTTP 413)")
+    assert "this reply starts a new context" in segments[0]
+    assert segments[-1] == "Rescued."
+    retry = api.requests[-1]
+    assert [message["role"] for message in retry["messages"]] == ["system", "user", "assistant", "user"]
+    assert retry["messages"][2]["content"] == "The earlier summary."
+    assert retry["messages"][-1]["content"].endswith("Madrang <@7>: third")
+    # The session after the reply holds the new context alone.
+    assert [message["role"] for message in session.messages] == ["system", "user", "assistant", "user", "assistant"]
+
+
+async def test_a_too_large_retry_keeps_the_tool_exchange_without_its_images() -> None:
+    record: list = []
+    preset = FakePreset(native=[show_tool(record)])
+    preset.vision_models = {"test-model"}
+    api = FakeApi([call_with("read_image", {}), too_large(), close("Seen it.")], preset=preset)
+    engine = build_engine(api)
+    segments = await drain(engine, "look")
+    # The second round fails as too large: the retry keeps the call, its
+    # result, and the note of the reply, and the note loses its image part.
+    assert segments[-1] == "Seen it."
+    assert "The refused request held 1 image part." in segments[0]
+    retry = api.requests[-1]
+    assert [message["role"] for message in retry["messages"]] == ["system", "user", "assistant", "tool", "user"]
+    assert image_parts(retry) == []
+    assert retry["messages"][3]["content"] == "read"
+    assert [part["type"] for part in retry["messages"][4]["content"]] == ["text"]
+    # The stored exchange lost its image parts for good.
+    assert image_parts({"messages": engine.history.sessions[7].messages}) == []
+
+
+async def test_a_failed_retry_leaves_the_session_dropped() -> None:
+    api = FakeApi([close("Hello there."), too_large(), ChatError("rate_limit", "The API rate limit is reached.", None)])
+    engine = build_engine(api)
+    await drain(engine, "hi")
+    session = engine.history.sessions[7]
+    # The retry fails another way: the error passes through, and the
+    # session stays dropped for the next message.
+    with pytest.raises(ChatError) as caught:
+        await drain(engine, "second")
+    assert caught.value.kind == "rate_limit"
+    # The error keeps its text and names the drop: the reply yielded no
+    # notice, so the error alone tells the user where the turns went.
+    assert str(caught.value).startswith(
+        "The API rate limit is reached.\nA too-large refusal dropped the earlier turns of this conversation."
+    )
+    assert [message["role"] for message in session.messages] == ["system"]
+
+
+class ImageApi(FakeApi):
+    """A FakeApi whose shared session answers every attachment fetch with fixed bytes.
+
+    Every request is recorded as a copy, so the states of a retry stay readable."""
+
+    def __init__(self, answers, image: bytes, **kwargs):
+        super().__init__(answers, **kwargs)
+        self._image = image
+
+    def _get_session(self):
+        response = FakeResponse(200, None)
+        response.status = 200
+        response.content_type = "image/png"
+        response.content = SimpleNamespace(iter_chunked=self._chunks)
+        return SimpleNamespace(get=lambda url, **kwargs: response)
+
+    async def _chunks(self, size):
+        yield self._image
+
+    async def chat_request(self, api_key, payload):
+        self.requests.append(json.loads(json.dumps(payload)))
+        answer = self.answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+
+async def test_a_second_refusal_strips_the_images_of_the_turn() -> None:
+    preset = FakePreset()
+    preset.vision_models = {"test-model"}
+    api = ImageApi(
+        [close("Hello there."), too_large(), too_large(), close("Text alone.")]
+      , b"pngbytes", preset=preset
+    )
+    engine = build_engine(api)
+    await drain(engine, "hi")
+    message = IncomingMessage(
+        channel_id=100, content="look", user_id=7, user_name="Madrang", bot_name="TestBot"
+      , attachments=[("photo.png", "image/png", "https://example.invalid/photo.png")]
+    )
+    segments = [segment async for segment in engine.generate_reply(message)]
+    # The new context keeps the image of the turn first. The text alone
+    # answers the second refusal, and the notice names the drop.
+    assert len(api.requests) == 4
+    assert len(image_parts(api.requests[2])) == 1
+    assert image_parts(api.requests[3]) == []
+    turn = api.requests[3]["messages"][-1]["content"]
+    assert [part["type"] for part in turn] == ["text"]
+    assert turn[0]["text"].endswith("[attachments: photo.png (image/png) <https://example.invalid/photo.png>]")
+    assert segments[-1] == "Text alone."
+    assert "The images of this message were dropped too" in segments[0]
+    # The stored turn lost its image part for good.
+    assert image_parts({"messages": engine.history.sessions[7].messages}) == []
+
+
+async def test_a_third_refusal_names_the_drop_after_the_turn_loses_its_images() -> None:
+    preset = FakePreset()
+    preset.vision_models = {"test-model"}
+    api = ImageApi(
+        [close("Hello there."), too_large(), too_large(), too_large()]
+      , b"pngbytes", preset=preset
+    )
+    engine = build_engine(api)
+    await drain(engine, "hi")
+    look = IncomingMessage(
+        channel_id=100, content="look", user_id=7, user_name="Madrang", bot_name="TestBot"
+      , attachments=[("photo.png", "image/png", "https://example.invalid/photo.png")]
+    )
+    # The text alone draws the refusal too: the error keeps its kind and
+    # names the drop, and the session holds the system message alone.
+    with pytest.raises(ChatError) as caught:
+        [segment async for segment in engine.generate_reply(look)]
+    assert caught.value.kind == "payload_too_large"
+    assert len(api.requests) == 4
+    assert image_parts(api.requests[3]) == []
+    assert "A too-large refusal dropped the earlier turns of this conversation." in str(caught.value)
+    assert "The next message starts a new context." in str(caught.value)
+    assert [turn["role"] for turn in engine.history.sessions[7].messages] == ["system"]
+
+
+async def test_a_too_large_retry_counts_the_images_of_the_wire_alone() -> None:
+    preset = FakePreset()
+    preset.vision_models = {"test-model"}
+    api = ImageApi([close("Hello there."), too_large(), close("Rescued.")], b"pngbytes", preset=preset)
+    engine = build_engine(api)
+    look = IncomingMessage(
+        channel_id=100, content="look", user_id=7, user_name="Madrang", bot_name="TestBot"
+      , attachments=[("photo.png", "image/png", "https://example.invalid/photo.png")]
+    )
+    assert [segment async for segment in engine.generate_reply(look)] == ["Hello there."]
+    assert len(image_parts({"messages": engine.history.sessions[7].messages})) == 1
+    # The request model stops reading images: the stored image never rides
+    # a request again, so the refused request held none and the notice says so.
+    preset.vision_models = set()
+    segments = await drain(engine, "second")
+    assert image_parts(api.requests[1]) == []
+    assert "The refused request held 0 image parts." in segments[0]
+    assert "dropped too" not in segments[0]
+    assert segments[-1] == "Rescued."
+    assert len(api.requests) == 3
+
+
+async def test_a_repeated_refusal_that_strips_nothing_raises_at_once() -> None:
+    api = FakeApi([call("big"), too_large(), too_large()])
+    engine = build_engine(api, harness_tools=FakeHarnessTools(["big"]))
+    # The tool exchange carries the weight and holds no image. The retry on
+    # the new context draws the same refusal, and no third request rides.
+    with pytest.raises(ChatError) as caught:
+        await drain(engine, "hi")
+    assert caught.value.kind == "payload_too_large"
+    assert "A too-large refusal dropped the earlier turns of this conversation." in str(caught.value)
+    assert len(api.requests) == 3
+    assert [message["role"] for message in engine.history.sessions[7].messages] == ["system"]
+
+
+async def test_a_single_image_model_keeps_the_newest_image_alone() -> None:
+    preset = FakePreset()
+    preset.vision_models = {"test-model"}
+    preset.vision_images = {"test-model": 1}
+    api = ImageApi(
+        [close("First look."), close("Second look."), close("Plain follow-up.")]
+      , b"pngbytes", preset=preset
+    )
+    engine = build_engine(api)
+
+    def look(content: str, with_image: bool) -> IncomingMessage:
+        return IncomingMessage(
+            channel_id=100, content=content, user_id=7, user_name="Madrang", bot_name="TestBot"
+          , attachments=[("photo.png", "image/png", f"https://example.invalid/{content.replace(' ', '-')}.png")] if with_image else []
+        )
+
+    assert [segment async for segment in engine.generate_reply(look("first look", True))] == ["First look."]
+    session = engine.history.sessions[7]
+    assert len(image_parts(api.requests[0])) == 1
+    # The second message brings an image: the image of the earlier round
+    # leaves the request and the session record for good.
+    assert [segment async for segment in engine.generate_reply(look("second look", True))] == ["Second look."]
+    assert len(image_parts(api.requests[1])) == 1
+    assert [part["type"] for part in session.messages[1]["content"]] == ["text"]
+    assert [part["type"] for part in session.messages[3]["content"]] == ["text", "image_url"]
+    # A message without an image keeps the last image in the context.
+    assert await drain(engine, "and now?") == ["Plain follow-up."]
+    assert len(image_parts(api.requests[2])) == 1
 
 
 async def test_a_vision_conversation_takes_the_image_a_tool_reads() -> None:

@@ -46,10 +46,9 @@ class VeniceApiProvider(Provider):
       , "z-ai-glm-5-3-flash"
       , "gemini-3-5-flash"
       , "aion-labs-aion-3-5"
-      , "inkling"
+      , "inkling-2-mini"
       , "deepseek-v4-pro"
       , "google-gemma-4-31b-it"
-      , "gemma-4-uncensored"
       , "aion-labs-aion-3-5-mini"
       , "qwen-3-8-2-4t-a95b"
       , "qwen-3-8-27b"
@@ -63,17 +62,23 @@ class VeniceApiProvider(Provider):
       , "zai-org-glm-4.7-flash": 128_000
       , "gemini-3-5-flash": 1_000_000
       , "aion-labs-aion-3-5": 262_144
-      , "inkling": 524_288
+      , "inkling-2-mini": 524_288
       , "deepseek-v4-flash-0731": 1_000_000
       , "deepseek-v4-pro": 1_000_000
       , "google-gemma-4-31b-it": 256_000
-      , "gemma-4-uncensored": 256_000
       , "aion-labs-aion-3-5-mini": 262_144
       , "qwen-3-8-2-4t-a95b": 262_144
       , "qwen-3-8-27b": 262_144
       , "gemini-3-8-flash": 1_000_000
       , "llama-3.2-3b": 128_000
       , "llama-3.3-70b": 128_000
+      , "qwen-4-35b-a3b": 500_000
+      , "minimax-m4": 1_000_000
+      , "gemini-4-hydrogen": 1_000_000
+      , "gemini-4-carbon": 1_000_000
+      , "gemini-4-neon": 1_000_000
+      , "amazon-ergo-1-0": 1_048_568
+      , "hy4": 1_048_576
     }
     # The curated models with the supportsVision flag of the live model list: they accept image input through the chat contract.
     # `eliza providers` marks them, and the later direct image path rides on this set.
@@ -82,7 +87,6 @@ class VeniceApiProvider(Provider):
         "deepseek-v4-1-flash-1017"
       , "deepseek-v4-1-flash-1017-uncensored"
       , "google-gemma-4-31b-it"
-      , "gemma-4-uncensored"
       , "gemini-3-8-flash"
       , "gemini-4-hydrogen"
       , "gemini-4-carbon"
@@ -90,13 +94,14 @@ class VeniceApiProvider(Provider):
       , "muse-spark-open"
       , "z-ai-glm-5-3-flash"
       , "glm-5-3-flash-uncensored"
-      , "inkling"
+      , "inkling-2-mini"
       , "kimi-k3-1-pro"
+      , "qwen-4-35b-a3b"
       , "qwen-3-8-flash"
       , "qwen-3-8-27b"
       , "qwen-4-max"
       , "grok-4-7"
-      , "minimax-m3-1-flash"
+      , "minimax-m4"
       , "xiaomi-mimo-v2-6-flash"
       , "seed-2-1-turbo"
       , "mistral-small-3-2-24b-instruct"
@@ -112,7 +117,7 @@ class VeniceApiProvider(Provider):
     # the 300 s floor assumes the cache dead no later than it surely is.
     cache_ttl = 300
     # The vision model of analyze_image on this provider.
-    vision_model = "gemma-4-uncensored"
+    vision_model = "deepseek-v4-1-flash-1017-uncensored"
     # The speech-to-text model of POST /audio/transcriptions, a beta
     # endpoint: it reads one audio file and answers the text.
     speech_model = "elevenlabs/scribe-v2"
