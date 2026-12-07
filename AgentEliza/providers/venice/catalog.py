@@ -27,24 +27,24 @@ VENICE_PROMPT_MAX_CHARS = 7500
 # Image models price per image, not per million tokens.
 # The comment on each entry names the release date (the created field of the live list).
 VENICE_IMAGE_MODELS = {
-    "Muse": {"model": "muse-image", "traits": [], "cost": 0.02}  # released Sep 2, 2026
+    "Flux": {"model": "flux-3-1-image", "traits": [], "cost": 0.07}  # released Dec 3, 2026
+  , "Ideogram": {"model": "ideogram-v4-6", "traits": [], "cost": 0.08}  # released Nov 19, 2026
+  , "GPT Image": {"model": "gpt-image-2-6-sunburst", "traits": [], "cost": 0.13}  # released Nov 4, 2026
+  , "Krea": {"model": "krea-3", "traits": [], "cost": 0.08}  # released Nov 1, 2026
+  , "Nano Banana": {"model": "nano-banana-2-1", "traits": [], "cost": 0.14}  # released Oct 5, 2026
+  , "Muse": {"model": "muse-image", "traits": [], "cost": 0.02}  # released Sep 2, 2026
   , "Grok": {"model": "grok-imagine-image-2-0", "traits": ["copyrighted_material"], "cost": 0.10}  # released Aug 10, 2026
   , "Qwen": {"model": "qwen-image-3-pro", "traits": ["uncensored"], "cost": 0.09}  # released Jul 15, 2026
   , "Seedream": {"model": "seedream-v5-pro", "traits": ["uncensored", "copyrighted_material"], "cost": 0.11}  # released Jul 7, 2026
   , "Luma": {"model": "luma-uni-1-max", "traits": [], "cost": 0.12}  # released Jun 16, 2026
-  , "Ideogram": {"model": "ideogram-v4-5", "traits": [], "cost": 0.07}  # released Sep 29, 2026
-  , "Krea": {"model": "krea-3", "traits": [], "cost": 0.08}  # released Nov 1, 2026
-  , "GPT Image": {"model": "gpt-image-2-6-sunburst", "traits": [], "cost": 0.13}  # released Nov 4, 2026
   , "Wan": {"model": "wan-2-7-pro-text-to-image", "traits": [], "cost": 0.09375}  # released Mar 31, 2026
   , "Lustify": {"model": "lustify-v8", "traits": ["uncensored"], "cost": 0.01}  # released Mar 29, 2026
   , "Hunyuan": {"model": "hunyuan-image-v3", "traits": [], "cost": 0.09}  # released Feb 28, 2026
-  , "Nano Banana": {"model": "nano-banana-2-1", "traits": [], "cost": 0.14}  # released Oct 5, 2026
   , "Recraft": {"model": "recraft-v4", "traits": [], "cost": 0.05}  # released Feb 11, 2026
   , "Chroma": {"model": "chroma", "traits": ["uncensored"], "cost": 0.01}  # released Jan 29, 2026
   # Disabled: the id left the live image list (read 2026-11-09).
   # "ImagineArt": {"model": "imagineart-1.5-pro", "traits": [], "cost": 0.06},  # released Jan 26, 2026
   , "Z Turbo": {"model": "z-image-turbo", "traits": [], "cost": 0.01}  # released Dec 3, 2025
-  , "Flux": {"model": "flux-3-image", "traits": [], "cost": 0.29}  # released Sep 30, 2026, the tiers doubled Oct 2026
   , "Venice SD": {"model": "venice-sd35", "traits": [], "cost": 0.01}  # released Mar 27, 2025
   , "WAI Illustrious": {"model": "wai-Illustrious", "traits": ["uncensored"], "cost": 0.01}  # released Jan 11, 2025
 }
@@ -52,34 +52,34 @@ VENICE_IMAGE_MODELS = {
 # An entry may sit above the endpoint-wide VENICE_PROMPT_MAX_CHARS: the model accepts the longer prompt, so its entry lifts the cap.
 # An id missing here keeps the endpoint-wide fallback.
 VENICE_IMAGE_PROMPT_LIMITS = {
-    "muse-image": 10000
+    "flux-3-1-image": 32000
+  , "ideogram-v4-6": 10000
+  , "gpt-image-2-6-sunburst": 10000
+  , "krea-3": 10000
+  , "nano-banana-2-1": 32768
+  , "muse-image": 10000
   , "grok-imagine-image-2-0": 7500
   , "qwen-image-3-pro": 10000
   , "seedream-v5-pro": 10000
   , "luma-uni-1-max": 6000
-  , "ideogram-v4-5": 10000
-  , "krea-3": 10000
-  , "gpt-image-2-6-sunburst": 10000
   , "wan-2-7-pro-text-to-image": 3000
   , "lustify-v8": 1500
   , "hunyuan-image-v3": 3000
-  , "nano-banana-2-1": 32768
   , "recraft-v4": 10000
   , "chroma": 7500
   , "z-image-turbo": 7500
-  , "flux-3-image": 32000
   , "venice-sd35": 1500
   , "wai-Illustrious": 1500
+  , "flux-3-1-image-edit": 32000
+  , "gpt-image-2-6-sunburst-edit": 10000
+  , "krea-3-edit": 10000
+  , "nano-banana-2-1-edit": 32768
   , "muse-image-edit": 10000
   , "grok-imagine-image-2-0-edit": 7500
   , "qwen-image-3-pro-edit": 10000
   , "luma-uni-1-edit": 6000
   , "wan-2-7-pro-edit": 5000
-  , "gpt-image-2-6-sunburst-edit": 10000
-  , "krea-3-edit": 10000
   , "firered-image-edit": 1500
-  , "nano-banana-2-1-edit": 32768
-  , "flux-3-image-edit": 32000
   , "seedream-v4-edit": 10000
 }
 # The sizing dialect of each curated model. An unknown id takes the ratio dialect.
@@ -89,22 +89,22 @@ VENICE_IMAGE_PROMPT_LIMITS = {
 # The rest take the aspect ratio as-is.
 # The tool description reports the dialect beside the traits of each model, so the agent knows which parameters apply.
 VENICE_IMAGE_DIALECTS = {
-    "muse-image": "ratio"
+    "flux-3-1-image": "resolution"
+  , "ideogram-v4-6": "resolution"
+  , "gpt-image-2-6-sunburst": "resolution"
+  , "krea-3": "resolution"
+  , "nano-banana-2-1": "resolution"
+  , "muse-image": "ratio"
   , "grok-imagine-image-2-0": "resolution"
   , "qwen-image-3-pro": "resolution"
   , "seedream-v5-pro": "resolution"
   , "luma-uni-1-max": "ratio"
-  , "ideogram-v4-5": "resolution"
-  , "krea-3": "resolution"
-  , "gpt-image-2-6-sunburst": "resolution"
   , "wan-2-7-pro-text-to-image": "ratio"
   , "lustify-v8": "pixel"
   , "hunyuan-image-v3": "ratio"
-  , "nano-banana-2-1": "resolution"
   , "recraft-v4": "ratio"
   , "chroma": "pixel"
   , "z-image-turbo": "pixel"
-  , "flux-3-image": "resolution"
   , "venice-sd35": "pixel"
   , "wai-Illustrious": "pixel"
 }
@@ -116,7 +116,7 @@ VENICE_IMAGE_QUALITY = "medium"
 # A model outside the set renders at its default quality.
 VENICE_IMAGE_QUALITY_MODELS = {
     "gpt-image-2-6-sunburst"
-  , "ideogram-v4-5"
+  , "ideogram-v4-6"
   , "krea-3"
 }
 # The total timeout of one image render attempt: a 2K edit render runs past the 120 s augment default of provider_post.
@@ -156,16 +156,16 @@ VENICE_BACKGROUND_COST = 0.03
 # The extra images ride the multi-edit endpoint, one request with the whole image array.
 # An extra image can bill on its own (pricing.inputImages of the live list): every image past the included count pays the additional price.
 VENICE_EDIT_MODELS = {
-    "Muse": {"model": "muse-image-edit", "traits": [], "cost": 0.02, "max_images": 6}  # released Sep 2, 2026
+    "Flux": {"model": "flux-3-1-image-edit", "traits": [], "cost": 0.07, "max_images": 10}  # released Dec 3, 2026
+  , "GPT Image": {"model": "gpt-image-2-6-sunburst-edit", "traits": [], "cost": 0.16, "max_images": 6}  # released Nov 4, 2026
+  , "Krea": {"model": "krea-3-edit", "traits": [], "cost": 0.10, "max_images": 8}  # released Nov 1, 2026
+  , "Nano Banana": {"model": "nano-banana-2-1-edit", "traits": [], "cost": 0.14, "max_images": 6}  # released Oct 5, 2026
+  , "Muse": {"model": "muse-image-edit", "traits": [], "cost": 0.02, "max_images": 6}  # released Sep 2, 2026
   , "Grok": {"model": "grok-imagine-image-2-0-edit", "traits": [], "cost": 0.10, "max_images": None}  # released Aug 10, 2026
   , "Qwen": {"model": "qwen-image-3-pro-edit", "traits": [], "cost": 0.09, "max_images": None}  # released Jul 15, 2026
   , "Luma": {"model": "luma-uni-1-edit", "traits": [], "cost": 0.06}  # released Jun 16, 2026
   , "Wan": {"model": "wan-2-7-pro-edit", "traits": [], "cost": 0.094, "max_images": 6}  # released Apr 22, 2026
-  , "GPT Image": {"model": "gpt-image-2-6-sunburst-edit", "traits": [], "cost": 0.16, "max_images": 6}  # released Nov 4, 2026
-  , "Krea": {"model": "krea-3-edit", "traits": [], "cost": 0.10, "max_images": 8}  # released Nov 1, 2026
   , "FireRed": {"model": "firered-image-edit", "traits": [], "cost": 0.04, "max_images": None}  # released Mar 24, 2026
-  , "Nano Banana": {"model": "nano-banana-2-1-edit", "traits": [], "cost": 0.14, "max_images": 6}  # released Oct 5, 2026
-  , "Flux": {"model": "flux-3-image-edit", "traits": [], "cost": 0.29, "max_images": 6}  # released Sep 30, 2026, the tiers doubled Oct 2026
   , "Seedream": {"model": "seedream-v4-edit", "traits": ["uncensored"], "cost": 0.05, "max_images": 6}  # released Jan 3, 2026
 }
 # The edit models that price and render by resolution tier: the edit tool sends the same 2K constant as generate, so the catalog cost matches the bill.
@@ -176,7 +176,7 @@ VENICE_EDIT_TIER_MODELS = {
   , "nano-banana-2-1-edit"
   , "grok-imagine-image-2-0-edit"
   , "qwen-image-3-pro-edit"
-  , "flux-3-image-edit"
+  , "flux-3-1-image-edit"
   , "krea-3-edit"
 }
 # The edit models that render below the 2K preset: an id here renders at its mapped resolution instead.

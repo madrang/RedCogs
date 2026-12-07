@@ -7,9 +7,10 @@ import pytest
 from aiohttp import ClientConnectionError
 
 import AgentEliza.providers.venice.audio as audio_flow
+from AgentEliza.providers.venice.catalog import VENICE_IMAGE_QUALITY_MODELS
 from AgentEliza.llm_chat import ChatError, MediaGate, reads_images
 from AgentEliza.providers.venice import (
-    VeniceApiProvider, VENICE_BACKGROUND_COST, VENICE_CHAT_PRESETS, VENICE_EDIT_MODELS, VENICE_FIXED_TOOLS, VENICE_IMAGE_MODELS, VENICE_MUSIC_MODELS, VENICE_ROUTING_INTELLIGENCE_SPAN, VENICE_ROUTING_QUIRK_MALUS, VENICE_ROUTING_TRAIT_AT, _activity_tool, _background_remove_tool, _edit_tool, _image_tool
+    VeniceApiProvider, VENICE_BACKGROUND_COST, VENICE_CHAT_PRESETS, VENICE_EDIT_MODELS, VENICE_EDIT_MODEL_RESOLUTIONS, VENICE_EDIT_QUALITY_MODELS, VENICE_EDIT_TIER_MODELS, VENICE_FIXED_TOOLS, VENICE_IMAGE_DIALECTS, VENICE_IMAGE_MODELS, VENICE_IMAGE_PROMPT_LIMITS, VENICE_IMAGE_QUALITY, VENICE_IMAGE_RESOLUTION, VENICE_MUSIC_MODELS, VENICE_PIXEL_RATIOS, VENICE_PROMPT_MAX_CHARS, VENICE_ROUTING_INTELLIGENCE_SPAN, VENICE_ROUTING_QUIRK_MALUS, VENICE_ROUTING_TRAIT_AT, _activity_tool, _background_remove_tool, _edit_tool, _image_tool
   , activity_pick, best_value_preset, longest_song, model_decision_request, select_preset, selectable_presets, song_menu, trait_strengths,
 )
 from tests.AgentEliza.fakes import FakeResponse, FakeSession
@@ -481,24 +482,27 @@ async def test_the_edit_tool_composites_extra_images_through_multi_edit() -> Non
       , "extra_images": ["https://example.com/layer.png"]
       , "prompt": "put the hat on the person"
     }
-    # The blank model takes the default preset (Muse), a compositing one.
+    # The blank model takes the default preset, the head of the catalog.
+    # The head composites extra images.
+    head = VENICE_EDIT_MODELS[next(iter(VENICE_EDIT_MODELS))]
+    assert "max_images" in head
     answer = await entry["handler"](ask, engine)
     path, body = posts[0]
     # Extra images route the call to the multi-edit endpoint, whose model
     # field is modelId: the base image rides as base64 (a Discord
     # download), the extra as the foreign URL.
     assert path == "/image/multi-edit"
-    assert body["modelId"] == "muse-image-edit"
+    assert body["modelId"] == head["model"]
     assert body["images"][0] == base64.b64encode(b"img").decode("ascii")
     assert body["images"][1] == "https://example.com/layer.png"
     assert "model" not in body and "image" not in body
     assert fetches == ["https://cdn.discordapp.com/attachments/1/2/base.png"]
-    assert answer.startswith("The file muse-image-edit-")
+    assert answer.startswith(f"The file {head['model']}-")
     # One image stays on the edit endpoint, whose model field is model.
     ask.pop("extra_images")
     await entry["handler"](ask, engine)
     assert posts[1][0] == "/image/edit"
-    assert posts[1][1]["model"] == "muse-image-edit"
+    assert posts[1][1]["model"] == head["model"]
     assert posts[1][1]["image"] == base64.b64encode(b"img").decode("ascii")
 
 
@@ -518,7 +522,9 @@ async def test_the_edit_tool_refuses_extra_images_the_model_takes_not() -> None:
     # Luma carries no max_images key: the model composites no extra image.
     answer = await tools["edit_image"]["handler"]({**ask, "model": "Luma"}, engine)
     assert answer.startswith("Error: the model Luma composites no extra image.")
-    assert "Models that composite: Muse" in answer
+    # The refusal names every compositing model, in catalog order.
+    compositing = [name for name, other in VENICE_EDIT_MODELS.items() if "max_images" in other]
+    assert f"Models that composite: {', '.join(compositing)}." in answer
     # Muse caps the input images at six: seven asked refuses.
     answer = await tools["edit_image"]["handler"]({**ask, "model": "Muse", "extra_images": [f"https://example.com/{i}.png" for i in range(6)]}, engine)
     assert answer == "Error: the model Muse takes at most 6 input images (7 asked)."
@@ -532,7 +538,8 @@ def test_the_edit_model_enum_names_the_compositing_models() -> None:
     description = model["description"]
     # The compositing group names every model that takes extra images, so
     # Luma (no compositing) stays out of it.
-    assert "Composites extra images: Muse, Grok, Qwen, Wan, GPT Image, Krea, FireRed, Nano Banana, Flux, Seedream." in description
+    compositing = [name for name, entry in VENICE_EDIT_MODELS.items() if "max_images" in entry]
+    assert f"Composites extra images: {', '.join(compositing)}." in description
     assert "Uncensored: Seedream." in description
 
 
@@ -1164,6 +1171,109 @@ def test_ergo_and_hy4_ride_the_enabled_catalog() -> None:
         assert payload["max_tokens"] == cap
         assert provider.context_length(name) == window
         assert reads_images(provider, name) is False
+
+
+async def test_the_render_tools_follow_the_tables_of_every_preset() -> None:
+    # Every curated id reads its side tables, and no dead id sits in them.
+    generate_ids = {entry["model"] for entry in VENICE_IMAGE_MODELS.values()}
+    edit_ids = {entry["model"] for entry in VENICE_EDIT_MODELS.values()}
+    assert set(VENICE_IMAGE_DIALECTS) == generate_ids
+    assert set(VENICE_IMAGE_PROMPT_LIMITS) == generate_ids | edit_ids
+    assert VENICE_EDIT_TIER_MODELS <= edit_ids
+    assert VENICE_IMAGE_QUALITY_MODELS <= generate_ids
+    assert VENICE_EDIT_QUALITY_MODELS <= edit_ids
+    assert set(VENICE_EDIT_MODEL_RESOLUTIONS) <= edit_ids
+    posts: list = []
+    billed: list = []
+
+    async def api_post(path, *, json_body=None, data=None, binary=False, timeout=120):
+        posts.append((path, json_body))
+        if binary:
+            return b"pngdata", {"content-type": "image/png"}
+        return {"images": [base64.b64encode(b"png").decode()]}, {}
+
+    async def add_media_cost(amount):
+        billed.append(amount)
+
+    async def send_file(name, raw):
+        return f"The file {name} has been sent."
+
+    engine = SimpleNamespace(fetch_url=None, api_post=api_post, send_file=send_file, channel_nsfw=None, add_media_cost=add_media_cost)
+    tools = {tool["name"]: tool for tool in VeniceApiProvider().native_tools()}
+    generate, edit = tools["generate_image"]["handler"], tools["edit_image"]["handler"]
+
+    async def check_prompt_cap(handler, name, model, ask):
+        # A prompt at the limit of the model goes out, and one character
+        # more refuses before the request.
+        limit = VENICE_IMAGE_PROMPT_LIMITS[model]
+        sent, reported = len(posts), len(billed)
+        answer = await handler({**ask, "prompt": "a" * limit}, engine)
+        assert not answer.startswith("Error"), (name, answer)
+        answer = await handler({**ask, "prompt": "a" * (limit + 1)}, engine)
+        assert answer == f"Error: the prompt is over the {limit}-character limit of the model {name}."
+        # The two calls send one request and report one price: the refusal
+        # sends none and reports none.
+        assert (len(posts), len(billed)) == (sent + 1, reported + 1), name
+
+    # The generate request follows the dialect, the quality set, and the
+    # price of each preset.
+    for name, entry in VENICE_IMAGE_MODELS.items():
+        model = entry["model"]
+        dialect = VENICE_IMAGE_DIALECTS[model]
+        reported = len(billed)
+        answer = await generate({"prompt": "a cat", "model": name, "aspect_ratio": "16:9"}, engine)
+        assert not answer.startswith("Error"), (name, answer)
+        body = posts[-1][1]
+        assert body["model"] == model
+        assert body.get("resolution") == (VENICE_IMAGE_RESOLUTION if dialect == "resolution" else None), name
+        assert body.get("quality") == (VENICE_IMAGE_QUALITY if model in VENICE_IMAGE_QUALITY_MODELS else None), name
+        if dialect == "pixel":
+            # The pixel model maps the ratio to width and height.
+            assert (body["width"], body["height"]) == VENICE_PIXEL_RATIOS["16:9"], name
+            assert "aspect_ratio" not in body, name
+        else:
+            assert body["aspect_ratio"] == "16:9", name
+        # One answered render reports the price of its preset once.
+        assert billed[reported:] == [entry["cost"]], name
+        await check_prompt_cap(generate, name, model, {"model": name})
+    # The edit request follows the tier set and the price of each preset,
+    # and the max_images key gates the extra images.
+    for name, entry in VENICE_EDIT_MODELS.items():
+        model = entry["model"]
+        ask = {"image": "https://example.com/pic.png", "prompt": "add a red dot", "model": name}
+        reported = len(billed)
+        answer = await edit(ask, engine)
+        assert not answer.startswith("Error"), (name, answer)
+        body = posts[-1][1]
+        assert body["model"] == model
+        tiered = model in VENICE_EDIT_TIER_MODELS
+        assert body.get("resolution") == (VENICE_EDIT_MODEL_RESOLUTIONS.get(model, VENICE_IMAGE_RESOLUTION) if tiered else None), name
+        assert body.get("quality") == (VENICE_IMAGE_QUALITY if model in VENICE_EDIT_QUALITY_MODELS else None), name
+        # One answered edit reports the price of its preset once.
+        assert billed[reported:] == [entry["cost"]], name
+        await check_prompt_cap(edit, name, model, {"image": ask["image"], "model": name})
+        if "max_images" not in entry:
+            # A model without the key composites no extra image.
+            sent = len(posts)
+            answer = await edit({**ask, "extra_images": ["https://example.com/layer.png"]}, engine)
+            assert answer.startswith(f"Error: the model {name} composites no extra image."), name
+            assert len(posts) == sent, name
+            continue
+        # An uncapped model takes any count, and a capped one stops at its
+        # ceiling. A ceiling of one takes no extra image, so no call sits at
+        # that ceiling.
+        cap = entry["max_images"]
+        if cap is None or cap >= 2:
+            extras = 1 if cap is None else cap - 1
+            answer = await edit({**ask, "extra_images": [f"https://example.com/{i}.png" for i in range(extras)]}, engine)
+            assert not answer.startswith("Error"), (name, answer)
+            path, body = posts[-1]
+            assert path == "/image/multi-edit" and len(body["images"]) == 1 + extras, name
+        if cap is not None:
+            sent = len(posts)
+            answer = await edit({**ask, "extra_images": [f"https://example.com/{i}.png" for i in range(cap)]}, engine)
+            assert answer == f"Error: the model {name} takes at most {cap} input images ({cap + 1} asked).", name
+            assert len(posts) == sent, name
 
 
 async def test_decide_model_posts_and_selects_the_preset() -> None:
