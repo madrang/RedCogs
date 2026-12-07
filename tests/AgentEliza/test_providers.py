@@ -1,11 +1,15 @@
 """The shared provider surface: the analyze_image tool of every provider
-rides the engine context (the ToolContext fields), and the cause text of a
-REST error body names the refused fields."""
+rides the engine context (the ToolContext fields), the cause text of a
+REST error body names the refused fields, and the text of a refused chat
+request renders the request with its inline images reduced."""
 
+import base64
+import hashlib
+import json
 from types import SimpleNamespace
 
 from AgentEliza.providers import PROVIDERS
-from AgentEliza.providers.base import ERROR_DETAIL_MAX_CHARS, error_detail
+from AgentEliza.providers.base import ERROR_DETAIL_MAX_CHARS, REQUEST_LOG_MAX_CHARS, error_detail, request_log_text
 from AgentEliza.providers.kimi_api import KimiApiProvider
 from AgentEliza.providers.kimi_code import KimiCodeProvider
 from AgentEliza.providers.zai import ZaiApiProvider, ZaiCodeProvider
@@ -128,3 +132,44 @@ def test_the_error_detail_keeps_the_plain_shapes() -> None:
     # The lines clip at their cap.
     body = {"error": "Invalid request parameters", "issues": [{"path": ["prompt"], "message": "y" * 800}]}
     assert error_detail(body, "") == "Invalid request parameters: " + ("prompt: " + "y" * 800)[:ERROR_DETAIL_MAX_CHARS]
+
+
+def test_the_refused_request_renders_for_the_log() -> None:
+    # A refused request renders as JSON, and an inline image keeps its
+    # type, its size, and its hash. The payload itself stays as it was.
+    data = base64.b64encode(b"png").decode("ascii")
+    inline = f"data:image/png;base64,{data}"
+    digest = hashlib.sha256(data.encode()).hexdigest()[:16]
+    payload = {
+        "model": "m"
+      , "messages": [
+            {"role": "system", "content": "rules"}
+          , {"role": "user", "content": [
+                {"type": "text", "text": "a cat"}
+              , {"type": "image_url", "image_url": {"url": inline}}
+              , {"type": "image_url", "image_url": {"url": "https://example.com/cat.png"}}
+            ]}
+          , {"role": "assistant", "content": ""
+             , "tool_calls": [{"id": "call_1", "type": "function", "function": {"name": "web_search", "arguments": '{"query": "cat"}'}}]}
+          , {"role": "tool", "tool_call_id": "call_1", "content": "nothing found"}
+        ]
+      , "stream": False
+    }
+    text = request_log_text(payload)
+    assert data not in text
+    rendered = json.loads(text)
+    assert rendered["model"] == "m" and rendered["stream"] is False
+    assert rendered["messages"][0] == {"role": "system", "content": "rules"}
+    parts = rendered["messages"][1]["content"]
+    assert parts[0] == {"type": "text", "text": "a cat"}
+    assert parts[1] == {"type": "image_url", "image_url": {"url": f"data:image/png;base64,[{len(data)} characters, sha256 {digest}]"}}
+    # A remote image keeps its URL.
+    assert parts[2] == payload["messages"][1]["content"][2]
+    # The tool exchange rides as it was sent.
+    assert rendered["messages"][2:] == payload["messages"][2:]
+    # The payload stays as it was.
+    assert payload["messages"][1]["content"][1]["image_url"]["url"] == inline
+    # A text over the cap keeps its start and names the dropped count.
+    long_payload = {"model": "m", "messages": [{"role": "user", "content": "x" * REQUEST_LOG_MAX_CHARS}]}
+    whole = json.dumps(long_payload, ensure_ascii=False)
+    assert request_log_text(long_payload) == f"{whole[:REQUEST_LOG_MAX_CHARS]}... [{len(whole) - REQUEST_LOG_MAX_CHARS} characters dropped]"

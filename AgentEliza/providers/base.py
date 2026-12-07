@@ -1,6 +1,7 @@
 import asyncio
 import base64
 import hashlib
+import json
 import logging
 from urllib.parse import urlparse
 
@@ -144,6 +145,47 @@ def error_detail(parsed, body: str) -> str:
     if not lines:
         return error
     return f"{error}: {'; '.join(lines)[:ERROR_DETAIL_MAX_CHARS]}"
+
+
+# The character cap of a refused chat request in the log.
+REQUEST_LOG_MAX_CHARS = 100_000
+
+
+def _logged_part(part):
+    """The log form of one content part.
+       An inline image keeps its type, its size, and its hash.
+       Its bytes say nothing in a log line, and one image runs to megabytes.
+    """
+    if not isinstance(part, dict) or part.get("type") != "image_url":
+        return part
+    holder = part.get("image_url")
+    url = str(holder.get("url") or "") if isinstance(holder, dict) else str(holder or "")
+    header, separator, data = url.partition(",")
+    if not separator or not header.startswith("data:"):
+        return part
+    digest = hashlib.sha256(data.encode()).hexdigest()[:16]
+    return {**part, "image_url": {"url": f"{header},[{len(data)} characters, sha256 {digest}]"}}
+
+
+def request_log_text(payload: dict) -> str:
+    """The text of a refused chat request for the log.
+       The request renders as JSON, and the given payload stays as it is.
+       An inline image keeps its type, its size, and its hash.
+       A text over REQUEST_LOG_MAX_CHARS keeps its start and names the dropped count.
+    """
+    reduced = dict(payload)
+    messages = payload.get("messages")
+    if isinstance(messages, list):
+        reduced["messages"] = [
+            {**message, "content": [_logged_part(part) for part in message["content"]]}
+            if isinstance(message, dict) and isinstance(message.get("content"), list)
+            else message
+            for message in messages
+        ]
+    text = json.dumps(reduced, ensure_ascii=False)
+    if len(text) <= REQUEST_LOG_MAX_CHARS:
+        return text
+    return f"{text[:REQUEST_LOG_MAX_CHARS]}... [{len(text) - REQUEST_LOG_MAX_CHARS} characters dropped]"
 
 
 class Provider:

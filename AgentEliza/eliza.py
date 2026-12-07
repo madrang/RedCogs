@@ -24,7 +24,7 @@ from .music import SongManager
 from .pages import paginate
 from .polls import PollManager
 from .providers import DEFAULT_PROVIDER, PROVIDERS, provider_for, provider_named
-from .providers.base import error_detail
+from .providers.base import error_detail, request_log_text
 from .providers.venice import (
     credit_ratio, next_refill
   , VENICE_CREDIT_ROUTING_FLOOR, VENICE_EDIT_MODELS, VENICE_IMAGE_MODELS, VENICE_MUSIC_MODELS,
@@ -563,6 +563,8 @@ class Eliza(commands.Cog):
         the status code.
         A 413 raises the kind payload_too_large: a proxy refused the
         request body before the API read it.
+        A 400 logs the refused request on the line after the answer.
+        The request rides as JSON, and an inline image keeps its type, its size, and its hash.
         """
         if self.session is None or self.session.closed:
             self.session = self._new_session()
@@ -604,6 +606,7 @@ class Eliza(commands.Cog):
                         )
                     if response.status == 400:
                         log.warning("The API rejected the request as invalid (400) on model %s: %s", payload.get("model"), data)
+                        log.warning("The request the API refused (400): %s", request_log_text(payload))
                         detail = _error_message(data) or data
                         raise ChatError(
                             "bad_request"
