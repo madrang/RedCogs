@@ -85,10 +85,10 @@ def test_the_render_documents_carry_the_live_enable_state() -> None:
         assert text.count("— enabled") == len(VENICE_IMAGE_MODELS)
     # At the floor band the ceiling pins to the cheapest tier.
     text = entries_by_uri({"ratio": 0.9})["provider/images.md"]["build"]()
-    assert "- Muse (muse-image) — $0.02 an image — disabled" in text
+    assert "- Muse (muse-image-2) — $0.02 an image — disabled" in text
     assert "- Lustify (lustify-v8) — $0.01 an image — enabled" in text
     edits = entries_by_uri({"ratio": 0.9})["provider/edits.md"]["build"]()
-    assert "- Muse (muse-image-edit) — $0.02 an edit — enabled" in edits
+    assert "- Muse (muse-image-2-edit) — $0.02 an edit — enabled" in edits
     assert "- GPT Image (gpt-image-2-6-sunburst-edit) — $0.16 an edit — disabled" in edits
     # The compositing ceiling rides the edit lines.
     assert "composites up to 6 images" in edits

@@ -7,7 +7,7 @@ import pytest
 from aiohttp import ClientConnectionError
 
 import AgentEliza.providers.venice.audio as audio_flow
-from AgentEliza.providers.venice.catalog import VENICE_IMAGE_QUALITY_MODELS
+from AgentEliza.providers.venice.catalog import VENICE_CHAT_COMPLETION_TOKENS, VENICE_IMAGE_QUALITY_MODELS
 from AgentEliza.llm_chat import ChatError, MediaGate, reads_images
 from AgentEliza.providers.venice import (
     VeniceApiProvider, VENICE_BACKGROUND_COST, VENICE_CHAT_PRESETS, VENICE_EDIT_MODELS, VENICE_EDIT_MODEL_RESOLUTIONS, VENICE_EDIT_QUALITY_MODELS, VENICE_EDIT_TIER_MODELS, VENICE_FIXED_TOOLS, VENICE_IMAGE_DIALECTS, VENICE_IMAGE_MODELS, VENICE_IMAGE_PROMPT_LIMITS, VENICE_IMAGE_QUALITY, VENICE_IMAGE_RESOLUTION, VENICE_MUSIC_MODELS, VENICE_PIXEL_RATIOS, VENICE_PROMPT_MAX_CHARS, VENICE_ROUTING_INTELLIGENCE_SPAN, VENICE_ROUTING_QUIRK_MALUS, VENICE_ROUTING_TRAIT_AT, _activity_tool, _background_remove_tool, _edit_tool, _image_tool
@@ -205,9 +205,9 @@ async def test_the_activity_tool_moves_only_on_a_different_set() -> None:
     assert switches == []
     # A different set moves the conversation onto the routed carrier.
     answer = await entry["handler"]({"activity": "debugging", "capabilities": ["coding"]}, engine)
-    assert answer.startswith("The activity is 'debugging'. Active preset: MiMo.")
-    assert switches == ["MiMo"]
-    current[0] = "MiMo"
+    assert answer.startswith("The activity is 'debugging'. Active preset: DeepSeek Flash.")
+    assert switches == ["DeepSeek Flash"]
+    current[0] = "DeepSeek Flash"
 
 
 async def test_the_activity_tool_rides_the_credit_ratio() -> None:
@@ -336,7 +336,7 @@ async def test_a_remembered_preset_resolves_and_runs_under_no_live_ceiling() -> 
     generate = _image_tool(0.01)
     answer = await generate["handler"]({"prompt": "a cat", "model": "Muse"}, engine)
     assert not answer.startswith("Error")
-    assert posts[0]["model"] == "muse-image"
+    assert posts[0]["model"] == "muse-image-2"
 
 
 async def test_the_media_gate_serves_one_call_a_reply() -> None:
@@ -525,9 +525,11 @@ async def test_the_edit_tool_refuses_extra_images_the_model_takes_not() -> None:
     # The refusal names every compositing model, in catalog order.
     compositing = [name for name, other in VENICE_EDIT_MODELS.items() if "max_images" in other]
     assert f"Models that composite: {', '.join(compositing)}." in answer
-    # Muse caps the input images at six: seven asked refuses.
-    answer = await tools["edit_image"]["handler"]({**ask, "model": "Muse", "extra_images": [f"https://example.com/{i}.png" for i in range(6)]}, engine)
-    assert answer == "Error: the model Muse takes at most 6 input images (7 asked)."
+    # The capped model refuses one image over its ceiling, and the ceiling
+    # reads the catalog.
+    cap = VENICE_EDIT_MODELS["Muse"]["max_images"]
+    answer = await tools["edit_image"]["handler"]({**ask, "model": "Muse", "extra_images": [f"https://example.com/{i}.png" for i in range(cap)]}, engine)
+    assert answer == f"Error: the model Muse takes at most {cap} input images ({cap + 1} asked)."
     # No call left the tool on either refusal.
     assert posts == []
 
@@ -906,16 +908,17 @@ def test_trait_strengths_reads_the_detail_axis_as_one_side() -> None:
 
 def test_select_preset_filters_then_scores_the_survivors() -> None:
     # No trait at the threshold: every enabled preset survives, and the score
-    # picks the richest cheap one. MiMo carries four traits at the third
+    # picks the richest cheap one. Flash carries four traits at the fourth
     # smallest price of the enabled catalog. The Gemini 4 trio sets the
-    # enabled score span at 49, so the index lead of Flash reads under its
-    # doubled price. MiMo takes the generic sets at every open pressure.
-    assert select_preset({}) == "MiMo"
-    assert select_preset({"vision": VENICE_ROUTING_TRAIT_AT - 0.01}) == "MiMo"
-    # A needed trait removes the presets that miss it: MiMo keeps the plain
+    # enabled score span at 49. The fourteen-point index lead of Flash reads
+    # 0.29 traits, over the price gap at every pressure. Flash takes the
+    # generic sets at every open pressure.
+    assert select_preset({}) == "DeepSeek Flash"
+    assert select_preset({"vision": VENICE_ROUTING_TRAIT_AT - 0.01}) == "DeepSeek Flash"
+    # A needed trait removes the presets that miss it: Flash keeps the plain
     # vision pick, and the coding sets need the coding carriers.
-    assert select_preset({"vision": 0.9}) == "MiMo"
-    assert select_preset({}, activity="coding") == "MiMo"
+    assert select_preset({"vision": 0.9}) == "DeepSeek Flash"
+    assert select_preset({}, activity="coding") == "DeepSeek Flash"
     # The roleplay tier belongs to Aion alone: the disabled Mini left it the
     # sole carrier, and the cost bar holds it out under the gate band.
     assert select_preset({}, activity="roleplay") == "Aion"
@@ -934,10 +937,10 @@ def test_select_preset_filters_then_scores_the_survivors() -> None:
     # answers the need, the cheapest enabled nsfw carrier, with the gate
     # closed the generic pick returns.
     assert select_preset({"nsfw": 0.9}, nsfw_allowed=True) == "Qwen"
-    assert select_preset({"nsfw": 0.9}) == "MiMo"
+    assert select_preset({"nsfw": 0.9}) == "DeepSeek Flash"
     # The picked activity filters at any strength: the choice question has
     # no threshold of its own.
-    assert select_preset({}, activity="reasoning") == "MiMo"
+    assert select_preset({}, activity="reasoning") == "DeepSeek Flash"
     # No enabled preset carries vision and storytelling together.
     assert select_preset({"vision": 0.9}, activity="storytelling") is None
     # Qwen Lite sole-carries the vision, reasoning, and concise answers trio.
@@ -963,15 +966,15 @@ def test_the_intelligence_index_tips_the_drawn_band() -> None:
     # preset reads the mean: the relay pair sits at the middle of the tie.
     assert VENICE_ROUTING_INTELLIGENCE_SPAN == 1.0
     # The Gemini 4 trio sets the enabled score span at 49 (61 over 12), so
-    # an index point weighs 0.0204. Flash (33 at 5.295 operating) reads a
-    # six-point index lead over MiMo (27 at 2.6975). The lead reads 0.12
-    # traits, under the price gap of 0.16 at the open pressure. MiMo holds
-    # the generic and vision sets at every pressure.
-    assert select_preset({}) == "MiMo"
-    assert select_preset({"vision": 0.9}) == "MiMo"
-    assert select_preset({"vision": 0.9}, ratio=1.0) == "MiMo"
-    assert select_preset({"vision": 0.9}, ratio=1.4) == "MiMo"
-    assert select_preset({"vision": 0.9, "coding": 0.9}) == "MiMo"
+    # an index point weighs 0.0204. Flash (41 at 2.895 operating) reads a
+    # fourteen-point index lead over MiMo (27 at 2.6975). The lead reads 0.29
+    # traits, over the price gap of 0.012 at the open pressure and 0.026 at
+    # the floor. Flash holds the generic and vision sets at every pressure.
+    assert select_preset({}) == "DeepSeek Flash"
+    assert select_preset({"vision": 0.9}) == "DeepSeek Flash"
+    assert select_preset({"vision": 0.9}, ratio=1.0) == "DeepSeek Flash"
+    assert select_preset({"vision": 0.9}, ratio=1.4) == "DeepSeek Flash"
+    assert select_preset({"vision": 0.9, "coding": 0.9}) == "DeepSeek Flash"
     # The drawn pressure tips the concise answers set. Qwen Lite holds the
     # set to 1.37 on the cheaper price. Gemini takes it from 1.38 on its
     # extra trait.
@@ -984,32 +987,32 @@ def test_selectable_presets_names_the_live_reach_of_the_routing() -> None:
     # The routing floor closes the routing: no preset stays reachable.
     assert selectable_presets(0.88) == set()
     # A healthy balance reads ungated: every enabled preset that wins a set
-    # stays reachable, MiMo and Kimi included.
+    # stays reachable, Flash and Kimi included.
     healthy = selectable_presets(None)
-    assert {"Aion", "DeepSeek Lite", "Gemini", "Kimi", "MiMo", "Qwen", "Qwen Lite", "Qwen Max"} <= healthy
+    assert {"Aion", "DeepSeek Flash", "DeepSeek Lite", "Gemini", "Kimi", "Qwen", "Qwen Lite", "Qwen Max"} <= healthy
     # DeepSeek Lite sole-carries concise answers with writing, so it holds
     # its reach at every open ratio.
     assert "DeepSeek Lite" in selectable_presets(1.4)
-    # MiMo takes the generic sets at every open pressure. Flash carries the
-    # same four traits at the doubled price, so it wins no set and reads
+    # Flash takes the generic sets at every open pressure. MiMo carries the
+    # same four traits under a lower index, so it wins no set and reads
     # unreachable on both sides.
-    assert "MiMo" in selectable_presets(None)
-    assert "MiMo" in selectable_presets(1.4)
-    assert "DeepSeek Flash" not in selectable_presets(None)
-    assert "DeepSeek Flash" not in selectable_presets(1.4)
+    assert "DeepSeek Flash" in selectable_presets(None)
+    assert "DeepSeek Flash" in selectable_presets(1.4)
+    assert "MiMo" not in selectable_presets(None)
+    assert "MiMo" not in selectable_presets(1.4)
     # The cost bar holds the costly tier out under the gate band: the
     # relay-tier presets free at the 1.25 band.
     for name in ("Kimi", "Aion", "Qwen Max"):
         assert name not in selectable_presets(1.24)
         assert name in selectable_presets(1.25)
     # A shadowed preset never wins at any pressure: a cheaper or richer
-    # preset answers every request it could. MiMo answers every set GLM
-    # Vision, Grok, and Flash carried, and Kimi answers every set DeepSeek
+    # preset answers every request it could. Flash answers every set GLM
+    # Vision, Grok, and MiMo carried, and Kimi answers every set DeepSeek
     # Pro carried since its price fell under Pro's. The enabled Gemini 4
     # trio and MiniMax win no contest at any open ratio.
     for ratio in (None, 1.0, 1.2, 1.25, 1.4):
         assert {
-            "DeepSeek Pro", "DeepSeek Flash", "GLM 1M", "GLM Vision", "Grok", "Inkling", "MiniMax", "Nemotron Ultra"
+            "DeepSeek Pro", "MiMo", "GLM 1M", "GLM Vision", "Grok", "Inkling", "MiniMax", "Nemotron Ultra"
           , "Nemotron Lightning", "Gemini Hydrogen", "Gemini Carbon", "Gemini Neon", "Ergo", "Hy4"
         }.isdisjoint(selectable_presets(ratio))
     # The floor band leaves the cheapest enabled preset alone. Qwen 4 Lite
@@ -1059,7 +1062,8 @@ def test_negative_traits_name_the_quirks_of_the_entry() -> None:
 def test_the_default_model_rides_the_best_value_preset() -> None:
     # The value pick is the enabled preset with the best intelligence
     # index a dollar of workload cost buys, computed from the live catalog:
-    # Qwen 4 Lite leads today (25 over 0.78), MiMo follows (27 over 2.6975).
+    # Qwen 4 Lite leads today (25 over 0.78), Flash follows (41 over 2.895),
+    # MiMo comes third (27 over 2.6975).
     # A preset without a score stays out of the contest.
     assert best_value_preset() == "Qwen 4 Lite"
     assert VeniceApiProvider().default_model() == "Qwen 4 Lite"
@@ -1153,6 +1157,70 @@ def test_analyze_image_rides_the_uncensored_deepseek_flash_build() -> None:
     assert provider.vision_model == "deepseek-v4-1-flash-1017-uncensored"
     assert VENICE_CHAT_PRESETS["DeepSeek Flash"]["nsfw"] == provider.vision_model
     assert provider.vision_model in provider.vision_models
+
+
+def test_every_18_plus_variant_rides_its_preset_behind_the_gate() -> None:
+    provider = VeniceApiProvider()
+    # The rule holds for every preset that names a variant. The gate
+    # resolves the preset name onto the variant, and the variant carries
+    # the output cap of the live list. It reads images when its preset
+    # carries the vision trait. The resolvers of the provider read it like
+    # the normal id: the variant keeps the capabilities of its preset.
+    carriers = [name for name, preset in VENICE_CHAT_PRESETS.items() if preset.get("nsfw")]
+    assert carriers
+    for name in carriers:
+        preset = VENICE_CHAT_PRESETS[name]
+        variant, normal = preset["nsfw"], preset["normal"]
+        assert provider.request_model(name, nsfw=True) == variant
+        assert provider.request_model(name) == normal
+        payload = provider.extra_payload(7, name, nsfw=True)
+        assert payload["model"] == variant
+        assert payload["max_tokens"] == VENICE_CHAT_COMPLETION_TOKENS[variant]
+        assert reads_images(provider, variant) is ("vision" in preset["traits"])
+        assert provider.preset_name(variant) == name
+        for resolve in (
+            provider.tool_filter, provider.vision_image_limit, provider.negative_traits
+          , provider.mcp_tools_allowed, provider.preset_fallback
+        ):
+            assert resolve(variant) == resolve(normal)
+
+
+def test_every_catalog_id_reads_its_side_tables() -> None:
+    provider = VeniceApiProvider()
+    # The rule holds for every id of the catalog, the variants included.
+    # Each id carries its output cap into the request. Each id reads images
+    # when its preset carries the vision trait.
+    for name, preset in VENICE_CHAT_PRESETS.items():
+        for model_id in (preset["normal"], preset.get("nsfw")):
+            if not model_id:
+                continue
+            assert model_id in VENICE_CHAT_COMPLETION_TOKENS, (name, model_id)
+            payload = provider.extra_payload(7, model_id)
+            assert payload["model"] == model_id
+            assert payload["max_tokens"] == VENICE_CHAT_COMPLETION_TOKENS[model_id]
+            assert reads_images(provider, model_id) is ("vision" in preset["traits"]), (name, model_id)
+
+
+def test_the_provider_tables_carry_the_catalog_ids_alone() -> None:
+    provider = VeniceApiProvider()
+    # The rule holds for every table of the provider: each row belongs to a
+    # preset of the catalog, the 18+ variant of a preset included. A model
+    # that leaves the catalog takes its rows along.
+    catalog = {
+        preset[key]
+        for preset in VENICE_CHAT_PRESETS.values()
+        for key in ("normal", "nsfw")
+        if preset.get(key)
+    }
+    assert set(VENICE_CHAT_COMPLETION_TOKENS) == catalog
+    assert provider.vision_models == {
+        preset[key]
+        for preset in VENICE_CHAT_PRESETS.values()
+        for key in ("normal", "nsfw")
+        if preset.get(key) and "vision" in preset["traits"]
+    }
+    assert set(provider.models) <= catalog
+    assert set(provider.context_lengths) <= catalog
 
 
 def test_ergo_and_hy4_ride_the_enabled_catalog() -> None:
@@ -1284,7 +1352,7 @@ async def test_decide_model_posts_and_selects_the_preset() -> None:
     }}
     session = FakeSession(FakeResponse(200, answer))
     # The weak option probability still filters: the choice pick carries no threshold.
-    assert await provider.decide_model(session, "test-key", "Madrang: hi") == ("MiMo", "coding")
+    assert await provider.decide_model(session, "test-key", "Madrang: hi") == ("DeepSeek Flash", "coding")
     url, kwargs = session.calls[0]
     assert url == "https://api.venice.ai/api/v1/decisions"
     assert kwargs["headers"]["Authorization"] == "Bearer test-key"
@@ -1297,7 +1365,7 @@ async def test_decide_model_posts_and_selects_the_preset() -> None:
     # cheapest enabled nsfw carrier. The answer carries no activity choice
     # either way.
     nsfw = FakeSession(FakeResponse(200, {"answers": {"nsfw": {"probability": 0.9}}}))
-    assert await provider.decide_model(nsfw, "test-key", "Madrang: hi") == ("MiMo", None)
+    assert await provider.decide_model(nsfw, "test-key", "Madrang: hi") == ("DeepSeek Flash", None)
     allowed = FakeSession(FakeResponse(200, {"answers": {"nsfw": {"probability": 0.9}}}))
     assert await provider.decide_model(allowed, "test-key", "Madrang: hi", nsfw_allowed=True) == ("Qwen", None)
 
@@ -1312,7 +1380,7 @@ async def test_decide_model_answers_none_on_failures() -> None:
     assert await provider.decide_model(empty, "k", "hi") is None
     # A low answer on the noul questions routes like a plain conversation.
     low = FakeSession(FakeResponse(200, {"answers": {"vision": {"probability": 0.1}, "nsfw": {"probability": 0.1}}}))
-    assert await provider.decide_model(low, "k", "hi") == ("MiMo", None)
+    assert await provider.decide_model(low, "k", "hi") == ("DeepSeek Flash", None)
 
 
 def test_tool_filter_names_the_fixed_tool_presets() -> None:

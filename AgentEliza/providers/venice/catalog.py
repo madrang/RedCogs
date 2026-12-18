@@ -27,15 +27,16 @@ VENICE_PROMPT_MAX_CHARS = 7500
 # Image models price per image, not per million tokens.
 # The comment on each entry names the release date (the created field of the live list).
 VENICE_IMAGE_MODELS = {
-    "Nano Banana": {"model": "nano-banana-3", "traits": [], "cost": 0.14}  # released Dec 7, 2026
+    "Muse": {"model": "muse-image-2", "traits": [], "cost": 0.02}  # released Dec 16, 2026
+  , "Nano Banana": {"model": "nano-banana-3", "traits": [], "cost": 0.14}  # released Dec 7, 2026
   , "Flux": {"model": "flux-3-1-image", "traits": [], "cost": 0.07}  # released Dec 3, 2026
   , "Ideogram": {"model": "ideogram-v4-6", "traits": [], "cost": 0.08}  # released Nov 19, 2026
   , "Kling": {"model": "kling-v4-text-to-image", "traits": [], "cost": 0.08}  # released Nov 16, 2026
   , "MAI": {"model": "mai-image-2-7", "traits": [], "cost": 0.17}  # released Nov 16, 2026
   , "Seedream": {"model": "seedream-v5-5", "traits": ["uncensored", "copyrighted_material"], "cost": 0.06}  # released Nov 9, 2026
+  , "MiniMax": {"model": "minimax-h3-image", "traits": [], "cost": 0.04}  # released Nov 9, 2026
   , "GPT Image": {"model": "gpt-image-2-6-sunburst", "traits": [], "cost": 0.13}  # released Nov 4, 2026
   , "Krea": {"model": "krea-3", "traits": [], "cost": 0.08}  # released Nov 1, 2026
-  , "Muse": {"model": "muse-image", "traits": [], "cost": 0.02}  # released Sep 2, 2026
   , "Grok": {"model": "grok-imagine-image-2-0", "traits": ["copyrighted_material"], "cost": 0.10}  # released Aug 10, 2026
   , "Qwen": {"model": "qwen-image-3-pro", "traits": ["uncensored"], "cost": 0.09}  # released Jul 15, 2026
   , "Luma": {"model": "luma-uni-1-max", "traits": [], "cost": 0.12}  # released Jun 16, 2026
@@ -54,15 +55,16 @@ VENICE_IMAGE_MODELS = {
 # An entry may sit above the endpoint-wide VENICE_PROMPT_MAX_CHARS: the model accepts the longer prompt, so its entry lifts the cap.
 # An id missing here keeps the endpoint-wide fallback.
 VENICE_IMAGE_PROMPT_LIMITS = {
-    "nano-banana-3": 32768
+    "muse-image-2": 10000
+  , "nano-banana-3": 32768
   , "flux-3-1-image": 32000
   , "ideogram-v4-6": 10000
   , "kling-v4-text-to-image": 32768
   , "mai-image-2-7": 32000
   , "seedream-v5-5": 10000
+  , "minimax-h3-image": 10000
   , "gpt-image-2-6-sunburst": 10000
   , "krea-3": 10000
-  , "muse-image": 10000
   , "grok-imagine-image-2-0": 7500
   , "qwen-image-3-pro": 10000
   , "luma-uni-1-max": 6000
@@ -74,14 +76,15 @@ VENICE_IMAGE_PROMPT_LIMITS = {
   , "z-image-turbo": 7500
   , "venice-sd35": 1500
   , "wai-Illustrious": 1500
+  , "muse-image-2-edit": 10000
   , "nano-banana-3-edit": 32768
   , "flux-3-1-image-edit": 32000
   , "kling-v4-image-edit": 32768
   , "mai-image-2-7-edit": 32000
   , "seedream-v5-5-edit": 10000
+  , "minimax-h3-image-edit": 10000
   , "gpt-image-2-6-sunburst-edit": 10000
   , "krea-3-edit": 10000
-  , "muse-image-edit": 10000
   , "grok-imagine-image-2-0-edit": 7500
   , "qwen-image-3-pro-edit": 10000
   , "luma-uni-1-edit": 6000
@@ -95,15 +98,16 @@ VENICE_IMAGE_PROMPT_LIMITS = {
 # The rest take the aspect ratio as-is.
 # The tool description reports the dialect beside the traits of each model, so the agent knows which parameters apply.
 VENICE_IMAGE_DIALECTS = {
-    "nano-banana-3": "resolution"
+    "muse-image-2": "resolution"
+  , "nano-banana-3": "resolution"
   , "flux-3-1-image": "resolution"
   , "ideogram-v4-6": "resolution"
   , "kling-v4-text-to-image": "resolution"
   , "mai-image-2-7": "resolution"
   , "seedream-v5-5": "resolution"
+  , "minimax-h3-image": "resolution"
   , "gpt-image-2-6-sunburst": "resolution"
   , "krea-3": "resolution"
-  , "muse-image": "ratio"
   , "grok-imagine-image-2-0": "resolution"
   , "qwen-image-3-pro": "resolution"
   , "luma-uni-1-max": "ratio"
@@ -164,14 +168,15 @@ VENICE_BACKGROUND_COST = 0.03
 # The extra images ride the multi-edit endpoint, one request with the whole image array.
 # An extra image can bill on its own (pricing.inputImages of the live list): every image past the included count pays the additional price.
 VENICE_EDIT_MODELS = {
-    "Nano Banana": {"model": "nano-banana-3-edit", "traits": [], "cost": 0.15, "max_images": 14}  # released Dec 7, 2026
+    "Muse": {"model": "muse-image-2-edit", "traits": [], "cost": 0.02, "max_images": 10}  # released Dec 16, 2026
+  , "Nano Banana": {"model": "nano-banana-3-edit", "traits": [], "cost": 0.15, "max_images": 14}  # released Dec 7, 2026
   , "Flux": {"model": "flux-3-1-image-edit", "traits": [], "cost": 0.07, "max_images": 10}  # released Dec 3, 2026
   , "Kling": {"model": "kling-v4-image-edit", "traits": [], "cost": 0.08, "max_images": 10}  # released Nov 16, 2026
   , "MAI": {"model": "mai-image-2-7-edit", "traits": [], "cost": 0.18, "max_images": 5}  # released Nov 16, 2026
   , "Seedream": {"model": "seedream-v5-5-edit", "traits": ["uncensored"], "cost": 0.06, "max_images": 10}  # released Nov 9, 2026
+  , "MiniMax": {"model": "minimax-h3-image-edit", "traits": [], "cost": 0.06, "max_images": 16}  # released Nov 9, 2026
   , "GPT Image": {"model": "gpt-image-2-6-sunburst-edit", "traits": [], "cost": 0.16, "max_images": 6}  # released Nov 4, 2026
   , "Krea": {"model": "krea-3-edit", "traits": [], "cost": 0.10, "max_images": 8}  # released Nov 1, 2026
-  , "Muse": {"model": "muse-image-edit", "traits": [], "cost": 0.02, "max_images": 6}  # released Sep 2, 2026
   , "Grok": {"model": "grok-imagine-image-2-0-edit", "traits": [], "cost": 0.10, "max_images": None}  # released Aug 10, 2026
   , "Qwen": {"model": "qwen-image-3-pro-edit", "traits": [], "cost": 0.09, "max_images": None}  # released Jul 15, 2026
   , "Luma": {"model": "luma-uni-1-edit", "traits": [], "cost": 0.06}  # released Jun 16, 2026
@@ -182,11 +187,13 @@ VENICE_EDIT_MODELS = {
 # A model outside the quality set renders at its default quality.
 # The set holds model ids: the handler resolves a preset name to its entry before it reads the set.
 VENICE_EDIT_TIER_MODELS = {
-    "nano-banana-3-edit"
+    "muse-image-2-edit"
+  , "nano-banana-3-edit"
   , "flux-3-1-image-edit"
   , "kling-v4-image-edit"
   , "mai-image-2-7-edit"
   , "seedream-v5-5-edit"
+  , "minimax-h3-image-edit"
   , "gpt-image-2-6-sunburst-edit"
   , "grok-imagine-image-2-0-edit"
   , "qwen-image-3-pro-edit"
@@ -359,11 +366,13 @@ VENICE_CHAT_PRESETS = {
       , "cost": 3.668
     }
   , "DeepSeek Flash": {
-        "normal": "deepseek-v4-1-flash-1017"  # released Oct 16, 2026
+        # The 1017 build retires on Dec 29, 2026. Venice names the 1214 build as its replacement.
+        # The index score reads the v5.0.2 scale (read 2026-12-18).
+        "normal": "deepseek-v4-1-flash-1214"  # released Dec 13, 2026, cheaper per workload than the 1017 build (3.926)
       , "traits": ["long context", "vision", "coding", "reasoning"]
-      , "cost": 5.295
-      , "intelligence_index": 33
-      , "nsfw": "deepseek-v4-1-flash-1017-uncensored"  # released Oct 26, 2026, an abliterated variant at 5.8245 operating
+      , "cost": 2.895
+      , "intelligence_index": 41
+      , "nsfw": "deepseek-v4-1-flash-1017-uncensored"  # released Oct 26, 2026, an abliterated variant of the 1017 build at 5.8245 operating
     }
   , "DeepSeek Pro": {
         "normal": "deepseek-v4-pro-0813"  # released Aug 13, 2026, cheaper per workload than the April build
@@ -480,6 +489,7 @@ VENICE_CHAT_PRESETS = {
       , "traits": ["long context", "vision", "coding", "thorough answers", "writing"]
       , "cost": 47.2
       , "intelligence_index": 46
+      , "nsfw": "obliteratus-kimi-k3-1-pro"  # released Dec 8, 2026, an uncensored variant at 47.2 operating
     }
 
     # Alibaba
@@ -622,7 +632,7 @@ VENICE_CHAT_PRESETS = {
     # Abliteration
   , "Abliterated Flash": {
         # Disabled, untested - 1M Ctx. An abliterated DeepSeek V4.1 Flash base, the same backbone as the DeepSeek Flash preset.
-        "normal": "abliteration-abliterated-model-large-flash"  # released Oct 22, 2026
+        "normal": "abliteration-abliterated-model-large-flash-v2"  # released Dec 15, 2026
       , "traits": ["long context", "vision", "coding", "reasoning", "nsfw"]
       , "cost": 25.75
       , "disabled": True
@@ -686,9 +696,8 @@ VENICE_CHAT_TRAIT_TEXT = {
 # read, so the Aion 3.5 entries carry the cap of the 3.0 pair they replace.
 VENICE_CHAT_COMPLETION_TOKENS = {
     "deepseek-v4-flash-0731": 262144
-  , "deepseek-v4-1-flash-1017": 262144
+  , "deepseek-v4-1-flash-1214": 262144
   , "deepseek-v4-1-flash-1017-uncensored": 131072
-  , "deepseek-v4-pro": 32768
   , "deepseek-v4-pro-0813": 262144
   , "google-gemma-4-31b-it": 16384
   , "gemini-3-8-flash": 65536
@@ -700,6 +709,7 @@ VENICE_CHAT_COMPLETION_TOKENS = {
   , "z-ai-glm-5-3": 131072
   , "inkling-2-mini": 131072
   , "kimi-k3-1-pro": 131072
+  , "obliteratus-kimi-k3-1-pro": 131072
   , "qwen-4-35b-a3b": 65536
   , "qwen-3-8-flash": 131072
   , "qwen-3-8-27b": 65536
@@ -723,7 +733,7 @@ VENICE_CHAT_COMPLETION_TOKENS = {
   , "nvidia-nemotron-3-5-super-vl-120b-a12b": 102400
   , "nvidia-nemotron-3-ultra-550b-a55b": 32768
   , "abliteration-abliterated-model-large-v2": 32768
-   , "abliteration-abliterated-model-large-flash": 131072
+  , "abliteration-abliterated-model-large-flash-v2": 131072
   , "amazon-ergo-1-0": 131072
   , "hy4": 64000
 }

@@ -42,12 +42,9 @@ class VeniceApiProvider(Provider):
       , "z-ai-glm-5-3"
       , "venice-uncensored-1-2"
       , "kimi-k3-1-pro"
-      , "qwen-3-8-max"
       , "z-ai-glm-5-3-flash"
-      , "gemini-3-5-flash"
       , "aion-labs-aion-3-5"
       , "inkling-2-mini"
-      , "deepseek-v4-pro"
       , "google-gemma-4-31b-it"
       , "aion-labs-aion-3-5-mini"
       , "qwen-3-8-2-4t-a95b"
@@ -57,14 +54,12 @@ class VeniceApiProvider(Provider):
         "z-ai-glm-5-3": 1_000_000
       , "venice-uncensored-1-2": 128_000
       , "kimi-k3-1-pro": 1_000_000
-      , "qwen-3-8-max": 1_000_000
       , "z-ai-glm-5-3-flash": 1_048_576
       , "zai-org-glm-4.7-flash": 128_000
-      , "gemini-3-5-flash": 1_000_000
       , "aion-labs-aion-3-5": 262_144
       , "inkling-2-mini": 524_288
       , "deepseek-v4-flash-0731": 1_000_000
-      , "deepseek-v4-pro": 1_000_000
+      , "deepseek-v4-1-flash-1214": 1_000_000
       , "google-gemma-4-31b-it": 256_000
       , "aion-labs-aion-3-5-mini": 262_144
       , "qwen-3-8-2-4t-a95b": 262_144
@@ -84,7 +79,7 @@ class VeniceApiProvider(Provider):
     # `eliza providers` marks them, and the later direct image path rides on this set.
     # The set mirrors the vision trait of the chat presets, both variants of an entry, in catalog order (live flags read 2026-09-28).
     vision_models = {
-        "deepseek-v4-1-flash-1017"
+        "deepseek-v4-1-flash-1214"
       , "deepseek-v4-1-flash-1017-uncensored"
       , "google-gemma-4-31b-it"
       , "gemini-3-8-flash"
@@ -96,6 +91,7 @@ class VeniceApiProvider(Provider):
       , "glm-5-3-flash-uncensored"
       , "inkling-2-mini"
       , "kimi-k3-1-pro"
+      , "obliteratus-kimi-k3-1-pro"
       , "qwen-4-35b-a3b"
       , "qwen-3-8-flash"
       , "qwen-3-8-27b"
@@ -106,7 +102,7 @@ class VeniceApiProvider(Provider):
       , "seed-2-1-turbo"
       , "mistral-small-3-2-24b-instruct"
       , "nvidia-nemotron-3-5-super-vl-120b-a12b"
-      , "abliteration-abliterated-model-large-flash"
+      , "abliteration-abliterated-model-large-flash-v2"
 
         # Under Tests! TODO: Validate if we keep it.
       , "venice-uncensored-1-2"
