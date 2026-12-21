@@ -44,10 +44,11 @@ def test_the_chat_document_lists_the_presets_and_the_glossary() -> None:
 
 
 def test_the_chat_document_marks_the_live_routing_reach() -> None:
-    # An open routing names its reach: the sole carrier of a trait pair
-    # reads reachable, a shadowed preset reads unreachable.
+    # A ratio past the gate band names the cost ceiling of the routing: the
+    # sole carrier of a trait pair reads reachable, a shadowed preset reads
+    # unreachable.
     text = entries_by_uri({"ratio": 1.3})["provider/models.md"]["build"]()
-    assert "the chat routing runs and the markers" in text
+    assert "the chat routing runs under a $50.00 cost bar" in text
     assert (
         "- Kimi (kimi-k3-1-pro) — $47.2 — long context, vision, coding, thorough answers, writing — reachable"
     ) in text

@@ -8,7 +8,7 @@ from .catalog import (
   JEV_MODEL_ID, VENICE_CHAT_CAPABILITIES, VENICE_CHAT_PRESETS
   , VENICE_CREDIT_GATE_BUFFER, VENICE_CREDIT_ROUTING_FLOOR
   , VENICE_MUSIC_CONSTRAINTS, VENICE_MUSIC_LENGTH_PRICES, VENICE_MUSIC_MODELS
-  , VENICE_ROUTING_COST_BAR, VENICE_ROUTING_COST_BAR_AT
+  , VENICE_ROUTING_COST_BAR, VENICE_ROUTING_COST_BAR_AT, VENICE_ROUTING_COST_CEILING
   , VENICE_ROUTING_INTELLIGENCE_SPAN
   , VENICE_ROUTING_PRESSURE_MAX, VENICE_ROUTING_PRESSURE_MIN, VENICE_ROUTING_QUIRK_MALUS, VENICE_ROUTING_TRAIT_AT,
 )
@@ -165,14 +165,14 @@ def _cost_pressure(ratio: float | None) -> float:
 
 def routing_cost_bar(ratio: float | None) -> float | None:
     """
-       The cost ceiling the chat selection carries at a credit ratio: None
-       (no ceiling) at or above the gate band or on an unread ratio, a
-       linear slide from the bar top down to the cheapest enabled preset
-       between the gate band and the routing floor, and the cheapest pinned
-       under the floor.
+       The cost bar the chat selection carries at a credit ratio.
+       The bar reads VENICE_ROUTING_COST_CEILING at or above the gate band and on an unread ratio.
+       Between the gate band and the routing floor, the bar slides linearly from VENICE_ROUTING_COST_BAR down to the cheapest enabled preset.
+       Under the floor, the bar pins at the cheapest enabled preset.
+       A ceiling of None leaves the selection unbarred at or above the gate band and on an unread ratio.
     """
     if ratio is None or ratio >= VENICE_ROUTING_COST_BAR_AT:
-        return None
+        return VENICE_ROUTING_COST_CEILING
     cheapest = min(
         preset.get("cost", 0.0)
         for preset in VENICE_CHAT_PRESETS.values()
@@ -246,8 +246,9 @@ def select_preset(strengths: dict, activity: str | None = None, nsfw_allowed: bo
        them, and an nsfw need dies unless the session allows it. The stages
        remove the presets that miss a needed trait: nsfw first, the activity,
        the detail side, then vision. The cost bar removes a preset priced
-       over it: the bar reads its top at the gate band and slides down to
-       the cheapest enabled preset at the routing floor. The survivors score
+       over it: the bar reads VENICE_ROUTING_COST_CEILING at and above the
+       gate band and slides down to the cheapest enabled preset at the
+       routing floor. The survivors score
        by extra traits minus the cost pressure and the quirk malus, plus the
        intelligence index weighed so its enabled span reads one trait (two
        quirks read like one missing trait, and an unlisted preset reads the
@@ -325,17 +326,22 @@ def best_value_preset() -> str | None:
        The enabled preset with the best intelligence-to-price ratio: the
        intelligence index a dollar of workload cost buys, the score over
        the operating price. A preset without a score stays out of the
-       contest, ties keep the catalog order, and None names a catalog
-       where no enabled preset carries a score.
+       contest, and a preset priced over VENICE_ROUTING_COST_CEILING stays
+       out with it. Ties keep the catalog order, and None names a catalog
+       where no enabled preset carries a score under the ceiling.
     """
     best_name = None
     best_ratio = None
+    ceiling = VENICE_ROUTING_COST_CEILING
     for name, preset in VENICE_CHAT_PRESETS.items():
         if preset.get("disabled"):
             continue
         score = preset.get("intelligence_index")
         cost = preset.get("cost", 0.0)
         if score is None or cost <= 0:
+            continue
+        # The default model never reads over the cost ceiling.
+        if ceiling is not None and cost > ceiling:
             continue
         ratio = score / cost
         if best_ratio is None or ratio > best_ratio:

@@ -10,7 +10,7 @@ import logging
 import aiohttp
 
 from ..base import Provider, analyze_image_tool
-from .catalog import JEV_MODEL_ID, VENICE_CHAT_COMPLETION_TOKENS, VENICE_CREDIT_ALLOWANCE, VENICE_CHAT_PRESETS, VENICE_LIMIT_NAMES, VENICE_ROUTING_TRAIT_AT
+from .catalog import JEV_MODEL_ID, VENICE_CHAT_COMPLETION_TOKENS, VENICE_CREDIT_ALLOWANCE, VENICE_CHAT_PRESETS, VENICE_LIMIT_NAMES, VENICE_ROUTING_COST_CEILING, VENICE_ROUTING_TRAIT_AT
 from .decisions import activity_pick, best_value_preset, model_decision_request, select_preset, trait_strengths
 from .resources import venice_agent_resources
 from .tools import (
@@ -74,6 +74,18 @@ class VeniceApiProvider(Provider):
       , "gemini-4-neon": 1_000_000
       , "amazon-ergo-1-0": 1_048_568
       , "hy4": 1_048_576
+      , "deepseek-v4-pro-0813": 1_000_000
+      , "qwen-3-8-flash": 1_000_000
+      , "xiaomi-mimo-v2-6-flash": 1_000_000
+      , "grok-4-7": 500_000
+      , "gemini-helium": 1_000_000
+      , "mistral-5-flash": 1_000_000
+      , "mistral-5-nano": 1_000_000
+      , "muse-glimmer-1-5": 1_048_576
+      , "claude-haiku-5-5": 1_000_000
+      , "claude-sonnet-5-5": 1_000_000
+      , "openai-gpt-61-terra": 1_050_000
+      , "openai-gpt-62-sol": 1_050_000
     }
     # The curated models with the supportsVision flag of the live model list: they accept image input through the chat contract.
     # `eliza providers` marks them, and the later direct image path rides on this set.
@@ -103,6 +115,14 @@ class VeniceApiProvider(Provider):
       , "mistral-small-3-2-24b-instruct"
       , "nvidia-nemotron-3-5-super-vl-120b-a12b"
       , "abliteration-abliterated-model-large-flash-v2"
+      , "gemini-helium"
+      , "mistral-5-flash"
+      , "mistral-5-nano"
+      , "muse-glimmer-1-5"
+      , "claude-haiku-5-5"
+      , "claude-sonnet-5-5"
+      , "openai-gpt-61-terra"
+      , "openai-gpt-62-sol"
 
         # Under Tests! TODO: Validate if we keep it.
       , "venice-uncensored-1-2"
@@ -244,18 +264,23 @@ class VeniceApiProvider(Provider):
         """The enabled preset one step up in cost from the preset holding the model (either variant), cycling to the cheapest at the ceiling.
            The cost of a preset is its cost property, 0 when the entry names none.
            A disabled preset never takes the move — the operator hid it from the agent.
+           A preset priced over VENICE_ROUTING_COST_CEILING never takes the move either: the automatic selection never lands on it.
            A preset with a smaller context window takes the move: the switch compacts the session onto its window first (the set_conversation_model closure of the engine).
            A session that sits on an excluded preset (a user choice) moves to the cheapest enabled preset above it.
            None when the model sits in no preset.
         """
         ranked = []
         current = None
+        ceiling = VENICE_ROUTING_COST_CEILING
         for name, preset in VENICE_CHAT_PRESETS.items():
             if model in (preset.get("normal"), preset.get("nsfw")):
                 current = (preset.get("cost", 0.0), name)
             if preset.get("disabled"):
                 continue
-            ranked.append((preset.get("cost", 0.0), name))
+            cost = preset.get("cost", 0.0)
+            if ceiling is not None and cost > ceiling:
+                continue
+            ranked.append((cost, name))
         if current is None or not ranked:
             return None
         ranked.sort()

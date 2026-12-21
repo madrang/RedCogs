@@ -306,13 +306,18 @@ VENICE_ROUTING_QUIRK_MALUS = 0.5
 # enabled scores.
 VENICE_ROUTING_INTELLIGENCE_SPAN = 1.0
 # The costly-preset bar of the chat routing: a preset priced over the bar
-# stays out of the selection. The bar reads VENICE_ROUTING_COST_BAR at the
-# gate band, slides down to the cheapest enabled preset at the routing
+# stays out of the selection. The bar reads VENICE_ROUTING_COST_BAR under
+# the gate band, slides down to the cheapest enabled preset at the routing
 # floor, and pins there under it. The bands mirror the media ceilings: the
-# top band of the media limits shares the gate band value. An unread ratio
-# keeps the selection unbarred.
+# top band of the media limits shares the gate band value. At and above the
+# gate band, and on an unread ratio, the bar reads VENICE_ROUTING_COST_CEILING.
 VENICE_ROUTING_COST_BAR = 30.0
 VENICE_ROUTING_COST_BAR_AT = 1.25
+# The cost ceiling of the automatic selection. The cost bar reads it at and
+# above the gate band and on an unread ratio. The overload ladder and the
+# default model skip a preset priced over it. Such a preset stays a manual
+# choice. None lifts the ceiling.
+VENICE_ROUTING_COST_CEILING = 50.0
 # The decision model of the chat routing: a fresh session asks it which chat
 # preset fits its opening message. Source: the live decision list
 # (GET /models?type=decision, read 2026-09-20), the only id it publishes.
@@ -341,7 +346,7 @@ VENICE_FIXED_TOOLS = (
 )
 # Chat presets: a short display name for the agent and the user, the model id behind it, an optional NSFW variant id for conversations behind the 18+ gate, the capability names the preset provides, and the cost of the preset.
 # The variant carries the same capabilities as the normal id: a model whose capabilities differ joins the catalog under its own preset.
-# Cost: the operating price of the preset model in USD per 1M-token workload (the operating_usd_per_m column of scripts/list_models.py: 12x the input price, plus the output price and 66x the cache-read price, read 2026-09-27).
+# Cost: the operating price of the preset model in USD per 1M-token workload (the operating_usd_per_m column of scripts/list_models.py: 12x the input price, plus the output price and 66x the cache-read price, read 2026-12-20).
 # The decision routing and the overload fallback rank the presets by this price.
 # The catalog order is preference order: the first preset that satisfies a request wins. The short names are the only model handle the agent ever sees.
 # An entry may carry disabled True: the environment tool and the overload fallback skip it, so the agent cannot reach it, while the user commands (setmodel, the providers menu) keep it.
@@ -352,7 +357,7 @@ VENICE_FIXED_TOOLS = (
 # An entry may carry negative_traits, the quirks its models carry: a narrow tool surface, an eager reader, stiff prose. The names never join a request
 # (the decision flow and the environment tool ask for capabilities alone). The selection scores them through VENICE_ROUTING_QUIRK_MALUS. They also exist
 # for the agent-facing notes and for the prompt patches that may come to compensate the quirks we want to avoid.
-# An entry may carry intelligence_index, the Artificial Analysis Intelligence Index score of its model (v5.0.1, read 2026-11-18, or v5.0.2 where the comment of the entry names it). An entry without the key
+# An entry may carry intelligence_index, the Artificial Analysis Intelligence Index score of its model (v5.1, read 2026-12-20, or v5.0.1 and v5.0.2 where the comment of the entry names the scale). An entry without the key
 # reads the mean of the enabled scores at selection: the relay products and the unlisted builds sit outside the index. The selection weighs the score
 # through VENICE_ROUTING_INTELLIGENCE_SPAN.
 # The comment on each entry names the release date of its model ids (the created field of the live list).
@@ -360,21 +365,25 @@ VENICE_CHAT_PRESETS = {
     "DeepSeek Lite": {
         # No coding trait (the operator's call): a coding request upgrades to Flash or Pro, the next presets that carry it.
         # Retiring Soon: Venice removes the model on Dec 23, 2026.
-        # The live list reads autoRemap true and names deepseek-v4-1-flash-1017 as the replacement.
+        # The live list reads autoRemap true and names deepseek-v4-1-flash-1214 as the replacement.
+        # Disabled: Venice retires the model. The replacement carries its own traits, so the preset stops with the model.
         "normal": "deepseek-v4-flash-0731"  # released Jul 31, 2026
       , "traits": ["long context", "concise answers", "writing"]
       , "cost": 3.668
+      , "disabled": True
     }
   , "DeepSeek Flash": {
         # The 1017 build retires on Dec 29, 2026. Venice names the 1214 build as its replacement.
-        # The index score reads the v5.0.2 scale (read 2026-12-18).
+        # The index score reads the v5.1 scale (read 2026-12-20).
         "normal": "deepseek-v4-1-flash-1214"  # released Dec 13, 2026, cheaper per workload than the 1017 build (3.926)
       , "traits": ["long context", "vision", "coding", "reasoning"]
       , "cost": 2.895
-      , "intelligence_index": 41
+      , "intelligence_index": 38
       , "nsfw": "deepseek-v4-1-flash-1017-uncensored"  # released Oct 26, 2026, an abliterated variant of the 1017 build at 5.8245 operating
     }
   , "DeepSeek Pro": {
+        # The index score reads the v5.0.2 scale (read 2026-12-18), the last published figure.
+        # The v5.1 leaderboard reads no score for the model.
         "normal": "deepseek-v4-pro-0813"  # released Aug 13, 2026, cheaper per workload than the April build
       , "traits": ["long context", "coding", "thorough answers", "writing"]
       , "cost": 35.64
@@ -384,9 +393,11 @@ VENICE_CHAT_PRESETS = {
     # Google
   , "Gemma": {
         # The fixed tool list stays under the model cap of 20 tool definitions.
+        # The index score reads the v5.0.2 scale (read 2026-12-18), the last published figure.
+        # The v5.1 leaderboard reads no score for the model.
         "normal": "google-gemma-4-31b-it"  # released Apr 3, 2026
       , "traits": ["vision", "reasoning", "imagination"]
-      , "cost": 7.74
+      , "cost": 5.1
       , "intelligence_index": 4
       , "negative_traits": ["narrow tools"]
       , "tool_filter": VENICE_FIXED_TOOLS
@@ -394,6 +405,8 @@ VENICE_CHAT_PRESETS = {
       , "disabled": True
     }
     , "Gemini": {
+        # The index score reads the v5.0.1 scale (read 2026-11-18), the last published figure.
+        # The leaderboard holds no row for the model.
         "normal": "gemini-3-8-flash"  # released Sep 2, 2026
       , "traits": ["vision", "coding", "long context", "imagination", "concise answers"]
       , "cost": 22.125
@@ -406,15 +419,24 @@ VENICE_CHAT_PRESETS = {
         "normal": "gemini-4-hydrogen"  # released Nov 13, 2026
       , "traits": ["long context", "vision", "reasoning"]
       , "cost": 38.0625
-      , "intelligence_index": 54
+      , "intelligence_index": 50
       , "vision_images": 1  # the live spec reads supportsMultipleImages false (read 2026-12-06): one image rides a request
+    }
+    , "Gemini Helium": {
+        # 1M Ctx. The entry reads the price and the flags of Hydrogen.
+        # Untested on the harness.
+        "normal": "gemini-helium"  # released Dec 17, 2026
+      , "traits": ["long context", "vision", "reasoning"]
+      , "cost": 38.0625
+      , "intelligence_index": 55
+      , "vision_images": 1  # the live spec reads supportsMultipleImages false (read 2026-12-20): one image rides a request
     }
     , "Gemini Carbon": {
         # 1M Ctx. The mid tier of the Gemini 4 line.
         "normal": "gemini-4-carbon"  # released Nov 9, 2026
       , "traits": ["long context", "vision", "reasoning"]
       , "cost": 101.5
-      , "intelligence_index": 60
+      , "intelligence_index": 55
       , "vision_images": 1  # the live spec reads supportsMultipleImages false (read 2026-12-06): one image rides a request
     }
     , "Gemini Neon": {
@@ -422,7 +444,7 @@ VENICE_CHAT_PRESETS = {
         "normal": "gemini-4-neon"  # released Nov 18, 2026
       , "traits": ["long context", "vision", "reasoning"]
       , "cost": 76.125
-      , "intelligence_index": 61
+      , "intelligence_index": 59
       , "vision_images": 1  # the live spec reads supportsMultipleImages false (read 2026-12-06): one image rides a request
     }
 
@@ -443,11 +465,20 @@ VENICE_CHAT_PRESETS = {
     }
   , "Muse Spark": {
         # Disabled, untested - 1M Ctx. A sparse MoE of 816B total and 42B active parameters.
+        # The index score reads the v5.0.2 scale (read 2026-12-18), the last published figure.
+        # The v5.1 leaderboard reads no score for the model.
         "normal": "muse-spark-open"  # released Oct 14, 2026
       , "traits": ["long context", "vision", "coding", "reasoning"]
       , "cost": 36.4375
       , "intelligence_index": 25
       , "disabled": True
+    }
+  , "Muse Glimmer": {
+        # Untested on the harness - 1M Ctx.
+        "normal": "muse-glimmer-1-5"  # released Dec 19, 2026
+      , "traits": ["long context", "vision", "coding", "reasoning"]
+      , "cost": 7.44
+      , "intelligence_index": 31
     }
 
     # Z.AI
@@ -464,10 +495,12 @@ VENICE_CHAT_PRESETS = {
         "normal": "z-ai-glm-5-3-flash"  # released Aug 21, 2026
       , "traits": ["long context", "vision", "coding"]
       , "cost": 4.28
-      , "intelligence_index": 28
+      , "intelligence_index": 26
       , "nsfw": "glm-5-3-flash-uncensored"  # released Nov 12, 2026, an uncensored variant at 4.708 operating
     }
   , "GLM 1M": {
+        # The index score reads the v5.0.1 scale, the last published figure.
+        # The leaderboard holds no row for the model.
         "normal": "z-ai-glm-5-3"  # released Aug 18, 2026
       , "traits": ["long context", "coding", "thorough answers"]
       , "cost": 47.95
@@ -476,11 +509,11 @@ VENICE_CHAT_PRESETS = {
 
     # Thinking Machines
   , "Inkling": {
-        # The index score reads the v5.0.2 scale (read 2026-12-06).
+        # The index score reads the v5.1 scale (read 2026-12-20).
         "normal": "inkling-2-mini"  # released Nov 23, 2026
       , "traits": ["vision", "concise answers"]
       , "cost": 3.524
-      , "intelligence_index": 20
+      , "intelligence_index": 19
     }
 
     # MoonshotAI
@@ -488,18 +521,18 @@ VENICE_CHAT_PRESETS = {
         "normal": "kimi-k3-1-pro"  # released Oct 22, 2026, cheaper per workload than the K3 (88.5)
       , "traits": ["long context", "vision", "coding", "thorough answers", "writing"]
       , "cost": 47.2
-      , "intelligence_index": 46
+      , "intelligence_index": 43
       , "nsfw": "obliteratus-kimi-k3-1-pro"  # released Dec 8, 2026, an uncensored variant at 47.2 operating
     }
 
     # Alibaba
   , "Qwen 4 Lite": {
         # A sparse MoE of 35B total and 3B active parameters.
-        # The index score reads the v5.0.2 scale (read 2026-12-06).
+        # The index score reads the v5.1 scale (read 2026-12-20).
         "normal": "qwen-4-35b-a3b"  # 500K Ctx, released Dec 3, 2026
       , "traits": ["vision", "coding", "reasoning"]
       , "cost": 0.78
-      , "intelligence_index": 25
+      , "intelligence_index": 24
     }
   , "Qwen Lite": {
         # No coding trait: a coding request upgrades to Qwen Max.
@@ -510,6 +543,8 @@ VENICE_CHAT_PRESETS = {
     }
   , "Qwen": {
         # The sole enabled carrier of vision with nsfw behind the 18+ gate.
+        # The index score reads the v5.0.1 scale, the last published figure.
+        # The leaderboard holds no row for the model.
         "normal": "qwen-3-8-27b"  # 262K Ctx, released Aug 17, 2026
       , "traits": ["vision", "nsfw", "reasoning", "concise answers"]
       , "cost": 8.6
@@ -520,14 +555,16 @@ VENICE_CHAT_PRESETS = {
         # Disabled, untested - 1M Ctx. The 4 generation of the Max line, with vision this time.
         "normal": "qwen-4-max"  # released Nov 15, 2026
       , "traits": ["long context", "vision", "coding", "reasoning"]
-      , "cost": 27.45
-      , "intelligence_index": 43
+      , "cost": 34.3125
+      , "intelligence_index": 39
       , "disabled": True
     }
   , "Qwen Max": {
+        # The index score reads the v5.0.1 scale, the last published figure.
+        # The leaderboard holds no row for the model.
         "normal": "qwen-3-8-2-4t-a95b"  # 262K Ctx, released Aug 12, 2026
       , "traits": ["coding", "nsfw", "reasoning", "thorough answers"]
-      , "cost": 58.125
+      , "cost": 46.5
       , "intelligence_index": 34
       , "negative_traits": ["eager reader", "stiff prose"]
     }
@@ -537,24 +574,26 @@ VENICE_CHAT_PRESETS = {
         "normal": "grok-4-7"  # released Sep 15, 2026
       , "traits": ["vision", "coding", "reasoning"]
       , "cost": 71.66
-      , "intelligence_index": 35
+      , "intelligence_index": 34
     }
 
     # MiniMaxAI
   , "MiniMax": {
         # 1M Ctx.
-        # The index score reads the v5.0.2 scale (read 2026-12-05).
+        # The index score reads the v5.1 scale (read 2026-12-20).
         "normal": "minimax-m4"  # released Dec 2, 2026
       , "traits": ["vision", "coding", "reasoning"]
       , "cost": 20.0
-      , "intelligence_index": 47
+      , "intelligence_index": 43
     }
 
     # Xiaomi
   , "MiMo": {
+        # The index score reads the v5.0.2 scale (read 2026-12-18), the last published figure.
+        # The v5.1 leaderboard reads no score for the model.
         "normal": "xiaomi-mimo-v2-6-flash"  # released Sep 27, 2026
       , "traits": ["long context", "vision", "coding", "reasoning"]
-      , "cost": 2.6975
+      , "cost": 2.1448
       , "intelligence_index": 27
       , "vision_images": 4  # the Xiaomi backend refuses a fifth image in one request ("Too many images in request: 5 > 4", read 2026-09-30). The live spec's maxImages 10 reads wrong on both MiMo builds
     }
@@ -578,12 +617,27 @@ VENICE_CHAT_PRESETS = {
     }
 
     # Mistral
+  , "Mistral Nano": {
+        # Untested on the harness - 1M Ctx. The live spec reads no code flag.
+        # The score over the price reads the best value of the catalog, so the preset takes the seat of the default model.
+        "normal": "mistral-5-nano"  # released Dec 19, 2026
+      , "traits": ["long context", "vision", "reasoning"]
+      , "cost": 0.954
+      , "intelligence_index": 33
+    }
   , "Mistral": {
         # Disabled, untested - 256K Ctx.
         "normal": "mistral-small-3-2-24b-instruct"  # released Jan 14, 2026
       , "traits": ["vision"]
-      , "cost": 1.375
+      , "cost": 1.1
       , "disabled": True
+    }
+  , "Mistral Flash": {
+        # Untested on the harness - 1M Ctx. The live spec reads no code flag.
+        "normal": "mistral-5-flash"  # released Dec 19, 2026
+      , "traits": ["long context", "vision", "reasoning"]
+      , "cost": 1.908
+      , "intelligence_index": 37
     }
 
     # NVIDIA
@@ -597,36 +651,76 @@ VENICE_CHAT_PRESETS = {
         "normal": "nvidia-nemotron-3-5-super-vl-120b-a12b"  # released Oct 15, 2026
       , "traits": ["vision", "coding", "reasoning"]
       , "cost": 5.54
-      , "intelligence_index": 14
+      , "intelligence_index": 13
       , "disabled": True
     }
   , "Nemotron Ultra": {
         # Retiring Soon: Venice removes the model on Dec 23, 2026.
         # The live list reads autoRemap true and names nvidia-nemotron-3-5-super-vl-120b-a12b as the replacement.
+        # The index score reads the v5.0.2 scale (read 2026-12-18), the last published figure.
+        # The v5.1 leaderboard reads no score for the model.
+        # Disabled: Venice retires the model. The replacement carries its own traits, so the preset stops with the model.
         "normal": "nvidia-nemotron-3-ultra-550b-a55b"  # released Jun 3, 2026
       , "traits": ["reasoning"]
-      , "cost": 23
+      , "cost": 14.8
       , "intelligence_index": 12
+      , "disabled": True
     }
 
     # Amazon
   , "Ergo": {
         # 1M Ctx.
-        # The index score reads the v5.0.2 scale (read 2026-12-06).
+        # The index score reads the v5.1 scale (read 2026-12-20).
         "normal": "amazon-ergo-1-0"  # released Dec 1, 2026
       , "traits": ["long context", "coding", "reasoning"]
       , "cost": 16.98
-      , "intelligence_index": 38
+      , "intelligence_index": 35
     }
 
     # Tencent
   , "Hy4": {
         # 1M Ctx.
-        # The index score reads the v5.0.2 scale (read 2026-12-06).
+        # The index score reads the v5.1 scale (read 2026-12-20).
         "normal": "hy4"  # released Nov 24, 2026
       , "traits": ["long context", "coding", "reasoning"]
       , "cost": 19.10125
-      , "intelligence_index": 35
+      , "intelligence_index": 32
+    }
+
+    # Anthropic
+  , "Claude Haiku": {
+        # Disabled, untested - 1M Ctx.
+        "normal": "claude-haiku-5-5"  # released Oct 6, 2026
+      , "traits": ["long context", "vision", "coding", "reasoning"]
+      , "cost": 2.36
+      , "intelligence_index": 34
+      , "disabled": True
+    }
+  , "Claude Sonnet": {
+        # Disabled, untested - 1M Ctx.
+        "normal": "claude-sonnet-5-5"  # released Sep 25, 2026
+      , "traits": ["long context", "vision", "coding", "reasoning"]
+      , "cost": 40.6
+      , "intelligence_index": 52
+      , "disabled": True
+    }
+
+    # OpenAI
+  , "GPT Terra": {
+        # Disabled, untested - 1.05M Ctx. The live spec reads no code flag.
+        "normal": "openai-gpt-61-terra"  # released Oct 25, 2026
+      , "traits": ["long context", "vision", "reasoning"]
+      , "cost": 20.3
+      , "intelligence_index": 47
+      , "disabled": True
+    }
+  , "GPT Sol": {
+        # Disabled, untested - 1.05M Ctx. The live spec reads no code flag.
+        "normal": "openai-gpt-62-sol"  # released Nov 16, 2026
+      , "traits": ["long context", "vision", "reasoning"]
+      , "cost": 40.6
+      , "intelligence_index": 54
+      , "disabled": True
     }
 
     # Abliteration
@@ -736,4 +830,12 @@ VENICE_CHAT_COMPLETION_TOKENS = {
   , "abliteration-abliterated-model-large-flash-v2": 131072
   , "amazon-ergo-1-0": 131072
   , "hy4": 64000
+  , "gemini-helium": 65536
+  , "mistral-5-flash": 256000
+  , "mistral-5-nano": 256000
+  , "muse-glimmer-1-5": 65536
+  , "claude-haiku-5-5": 128000
+  , "claude-sonnet-5-5": 128000
+  , "openai-gpt-61-terra": 128000
+  , "openai-gpt-62-sol": 128000
 }

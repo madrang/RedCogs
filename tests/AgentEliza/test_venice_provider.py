@@ -7,11 +7,13 @@ import pytest
 from aiohttp import ClientConnectionError
 
 import AgentEliza.providers.venice.audio as audio_flow
+import AgentEliza.providers.venice.decisions as routing_decisions
+import AgentEliza.providers.venice.provider as venice_provider_module
 from AgentEliza.providers.venice.catalog import VENICE_CHAT_COMPLETION_TOKENS, VENICE_IMAGE_QUALITY_MODELS
 from AgentEliza.llm_chat import ChatError, MediaGate, reads_images
 from AgentEliza.providers.venice import (
-    VeniceApiProvider, VENICE_BACKGROUND_COST, VENICE_CHAT_PRESETS, VENICE_EDIT_MODELS, VENICE_EDIT_MODEL_RESOLUTIONS, VENICE_EDIT_QUALITY_MODELS, VENICE_EDIT_TIER_MODELS, VENICE_FIXED_TOOLS, VENICE_IMAGE_DIALECTS, VENICE_IMAGE_MODELS, VENICE_IMAGE_PROMPT_LIMITS, VENICE_IMAGE_QUALITY, VENICE_IMAGE_RESOLUTION, VENICE_MUSIC_MODELS, VENICE_PIXEL_RATIOS, VENICE_PROMPT_MAX_CHARS, VENICE_ROUTING_INTELLIGENCE_SPAN, VENICE_ROUTING_QUIRK_MALUS, VENICE_ROUTING_TRAIT_AT, _activity_tool, _background_remove_tool, _edit_tool, _image_tool
-  , activity_pick, best_value_preset, longest_song, model_decision_request, select_preset, selectable_presets, song_menu, trait_strengths,
+    VeniceApiProvider, VENICE_BACKGROUND_COST, VENICE_CHAT_PRESETS, VENICE_EDIT_MODELS, VENICE_EDIT_MODEL_RESOLUTIONS, VENICE_EDIT_QUALITY_MODELS, VENICE_EDIT_TIER_MODELS, VENICE_FIXED_TOOLS, VENICE_IMAGE_DIALECTS, VENICE_IMAGE_MODELS, VENICE_IMAGE_PROMPT_LIMITS, VENICE_IMAGE_QUALITY, VENICE_IMAGE_RESOLUTION, VENICE_MUSIC_MODELS, VENICE_PIXEL_RATIOS, VENICE_PROMPT_MAX_CHARS, VENICE_ROUTING_COST_CEILING, VENICE_ROUTING_INTELLIGENCE_SPAN, VENICE_ROUTING_QUIRK_MALUS, VENICE_ROUTING_TRAIT_AT, _activity_tool, _background_remove_tool, _edit_tool, _image_tool
+  , activity_pick, best_value_preset, longest_song, model_decision_request, routing_cost_bar, select_preset, selectable_presets, song_menu, trait_strengths,
 )
 from tests.AgentEliza.fakes import FakeResponse, FakeSession
 
@@ -142,18 +144,20 @@ async def test_bundled_credits_answers_none_on_failures() -> None:
 
 
 def test_preset_fallback_steps_onto_a_smaller_window() -> None:
-    # The ladder ranks cost alone: the move from DeepSeek Pro steps up to
-    # Gemini Hydrogen, the move from GLM 1M to Qwen Max, and the ceiling
-    # from Aion cycles to the cheapest enabled preset.
-    assert VeniceApiProvider().preset_fallback("deepseek-v4-pro-0813") == "Gemini Hydrogen"
-    assert VeniceApiProvider().preset_fallback("z-ai-glm-5-3") == "Qwen Max"
+    # The ladder ranks cost alone under the cost ceiling: the move from
+    # DeepSeek Pro steps up to Gemini Helium (the name breaks the tie with
+    # Hydrogen at the same price), and the move from GLM 1M, the costliest
+    # preset under the ceiling, cycles to the cheapest enabled preset.
+    assert VeniceApiProvider().preset_fallback("deepseek-v4-pro-0813") == "Gemini Helium"
+    assert VeniceApiProvider().preset_fallback("z-ai-glm-5-3") == "Qwen 4 Lite"
     assert VeniceApiProvider().preset_fallback("aion-labs-aion-3-5") == "Qwen 4 Lite"
-    # The Gemini 4 trio holds its ladder places: Hydrogen under Kimi, Neon
-    # under Grok, and Carbon at its live price between Neon and Aion.
-    assert VeniceApiProvider().preset_fallback("gemini-4-hydrogen") == "Kimi"
-    assert VeniceApiProvider().preset_fallback("grok-4-7") == "Gemini Neon"
-    assert VeniceApiProvider().preset_fallback("gemini-4-neon") == "Gemini Carbon"
-    assert VeniceApiProvider().preset_fallback("gemini-4-carbon") == "Aion"
+    # Hydrogen holds its ladder place under Qwen Max. Grok, Neon, Carbon, and
+    # Aion read over the cost ceiling: an overloaded session on one moves to
+    # the cheapest enabled preset.
+    assert VeniceApiProvider().preset_fallback("gemini-4-hydrogen") == "Qwen Max"
+    assert VeniceApiProvider().preset_fallback("grok-4-7") == "Qwen 4 Lite"
+    assert VeniceApiProvider().preset_fallback("gemini-4-neon") == "Qwen 4 Lite"
+    assert VeniceApiProvider().preset_fallback("gemini-4-carbon") == "Qwen 4 Lite"
     # Ergo and Hy4 hold the ladder places between Qwen and MiniMax, and
     # MiniMax the place between Hy4 and Gemini.
     assert VeniceApiProvider().preset_fallback("qwen-3-8-27b") == "Ergo"
@@ -176,7 +180,7 @@ async def test_the_activity_tool_moves_only_on_a_different_set() -> None:
     # running preset answers unchanged, a different carrier moves once.
     switches: list = []
     activities: list = []
-    current = ["Aion"]
+    current = ["Kimi"]
 
     async def switch(model_id):
         switches.append(model_id)
@@ -194,7 +198,7 @@ async def test_the_activity_tool_moves_only_on_a_different_set() -> None:
     )
     entry = _activity_tool()
     # The set that already runs keeps everything in place.
-    answer = await entry["handler"]({"activity": "a dark story", "capabilities": ["roleplay"]}, engine)
+    answer = await entry["handler"]({"activity": "a dark story", "capabilities": ["writing"]}, engine)
     assert answer.startswith("The activity is 'a dark story'. The current environment already provides")
     assert switches == []
     assert activities == ["a dark story"]
@@ -242,13 +246,19 @@ async def test_the_activity_tool_rides_the_credit_ratio() -> None:
     assert answer == "The activity is 'a scene'. The bundled balance runs low, the environment stays as it is."
     assert switches == []
     assert activities == ["a scene"]
-    # A drawn balance keeps the costly carriers out: the roleplay tier
-    # frees past the 1.25 band, and Aion takes the switch.
+    # A drawn balance keeps the costly carriers out: the vision with writing
+    # pair frees past the 1.25 band, and Kimi takes the switch. The roleplay
+    # need reads no carrier at any ratio: Aion sits over the cost ceiling, so
+    # the report names the missing carrier and the conversation stays.
     ratios[0] = 1.25
+    answer = await entry["handler"]({"activity": "a scene", "capabilities": ["vision", "writing"]}, engine)
+    assert answer.startswith("The activity is 'a scene'. Active preset: Kimi.")
+    assert switches == ["Kimi"]
+    current[0] = "Kimi"
+    ratios[0] = 2.0
     answer = await entry["handler"]({"activity": "a scene", "capabilities": ["roleplay"]}, engine)
-    assert answer.startswith("The activity is 'a scene'. Active preset: Aion.")
-    assert switches == ["Aion"]
-    current[0] = "Aion"
+    assert answer.startswith("Error: no environment preset provides: roleplay.")
+    assert switches == ["Kimi"]
 
 
 async def test_the_activity_tool_validates_and_restores() -> None:
@@ -910,8 +920,8 @@ def test_select_preset_filters_then_scores_the_survivors() -> None:
     # No trait at the threshold: every enabled preset survives, and the score
     # picks the richest cheap one. Flash carries four traits at the fourth
     # smallest price of the enabled catalog. The Gemini 4 trio sets the
-    # enabled score span at 49. The fourteen-point index lead of Flash reads
-    # 0.29 traits, over the price gap at every pressure. Flash takes the
+    # enabled score span at 40. The eleven-point index lead of Flash reads
+    # 0.275 traits, over the price gap at every pressure. Flash takes the
     # generic sets at every open pressure.
     assert select_preset({}) == "DeepSeek Flash"
     assert select_preset({"vision": VENICE_ROUTING_TRAIT_AT - 0.01}) == "DeepSeek Flash"
@@ -920,10 +930,11 @@ def test_select_preset_filters_then_scores_the_survivors() -> None:
     assert select_preset({"vision": 0.9}) == "DeepSeek Flash"
     assert select_preset({}, activity="coding") == "DeepSeek Flash"
     # The roleplay tier belongs to Aion alone: the disabled Mini left it the
-    # sole carrier, and the cost bar holds it out under the gate band.
-    assert select_preset({}, activity="roleplay") == "Aion"
+    # sole carrier, and its price reads over the cost ceiling, so no enabled
+    # preset carries the need at any ratio.
+    assert select_preset({}, activity="roleplay") is None
     assert select_preset({}, activity="roleplay", ratio=1.22) is None
-    assert select_preset({}, activity="roleplay", ratio=1.25) == "Aion"
+    assert select_preset({}, activity="roleplay", ratio=1.25) is None
     # The thorough answers pick lands on Kimi, behind the cost bar on a
     # drawn balance.
     assert select_preset({"thorough answers": 0.9}) == "Kimi"
@@ -955,20 +966,21 @@ def test_the_quirk_malus_costs_a_preset_like_half_a_trait() -> None:
     assert select_preset({"vision": 0.9, "reasoning": 0.9, "concise answers": 0.9}) == "Qwen Lite"
     # Qwen sole-carries vision with nsfw behind the gate.
     assert select_preset({"vision": 0.9, "nsfw": 0.9}, nsfw_allowed=True) == "Qwen"
-    # The low band holds the cheapest tier. Qwen 4 Lite at 0.78 wins the
-    # generic set at 0.90. The bar of 1.59 admits Nemotron Lightning alone
-    # beside it.
-    assert select_preset({}, ratio=0.90) == "Qwen 4 Lite"
+    # The low band holds the cheap tier. The bar of 1.59 at 0.90 admits Qwen
+    # 4 Lite, Mistral Nano, and Nemotron Lightning. Mistral Nano at 0.954
+    # wins the generic set at 0.90 on its index lead (33 over 24), a lead of
+    # 0.225 traits over a price gap of 0.022.
+    assert select_preset({}, ratio=0.90) == "Mistral Nano"
 
 
 def test_the_intelligence_index_tips_the_drawn_band() -> None:
     # The span of the enabled scores reads one trait, and an unlisted
     # preset reads the mean: the relay pair sits at the middle of the tie.
     assert VENICE_ROUTING_INTELLIGENCE_SPAN == 1.0
-    # The Gemini 4 trio sets the enabled score span at 49 (61 over 12), so
-    # an index point weighs 0.0204. Flash (41 at 2.895 operating) reads a
-    # fourteen-point index lead over MiMo (27 at 2.6975). The lead reads 0.29
-    # traits, over the price gap of 0.012 at the open pressure and 0.026 at
+    # The Gemini 4 trio sets the enabled score span at 40 (59 over 19), so
+    # an index point weighs 0.025. Flash (38 at 2.895 operating) reads an
+    # eleven-point index lead over MiMo (27 at 2.1448). The lead reads 0.275
+    # traits, over the price gap of 0.045 at the open pressure and 0.098 at
     # the floor. Flash holds the generic and vision sets at every pressure.
     assert select_preset({}) == "DeepSeek Flash"
     assert select_preset({"vision": 0.9}) == "DeepSeek Flash"
@@ -976,23 +988,25 @@ def test_the_intelligence_index_tips_the_drawn_band() -> None:
     assert select_preset({"vision": 0.9}, ratio=1.4) == "DeepSeek Flash"
     assert select_preset({"vision": 0.9, "coding": 0.9}) == "DeepSeek Flash"
     # The drawn pressure tips the concise answers set. Qwen Lite holds the
-    # set to 1.37 on the cheaper price. Gemini takes it from 1.38 on its
-    # extra trait.
-    assert select_preset({"concise answers": 0.9}, ratio=1.36) == "Qwen Lite"
+    # set to 1.38 on the cheaper price, and reads the mean fill of the listed
+    # scores (35.50). Gemini takes it from 1.39 on its extra trait.
     assert select_preset({"concise answers": 0.9}, ratio=1.37) == "Qwen Lite"
-    assert select_preset({"concise answers": 0.9}, ratio=1.38) == "Gemini"
+    assert select_preset({"concise answers": 0.9}, ratio=1.38) == "Qwen Lite"
+    assert select_preset({"concise answers": 0.9}, ratio=1.39) == "Gemini"
 
 
 def test_selectable_presets_names_the_live_reach_of_the_routing() -> None:
     # The routing floor closes the routing: no preset stays reachable.
     assert selectable_presets(0.88) == set()
-    # A healthy balance reads ungated: every enabled preset that wins a set
-    # stays reachable, Flash and Kimi included.
+    # A healthy balance reads ungated: every enabled preset under the cost
+    # ceiling that wins a set stays reachable, Flash and Kimi included. Aion
+    # reads over the ceiling and wins no set at any ratio.
     healthy = selectable_presets(None)
-    assert {"Aion", "DeepSeek Flash", "DeepSeek Lite", "Gemini", "Kimi", "Qwen", "Qwen Lite", "Qwen Max"} <= healthy
-    # DeepSeek Lite sole-carries concise answers with writing, so it holds
-    # its reach at every open ratio.
-    assert "DeepSeek Lite" in selectable_presets(1.4)
+    assert {"DeepSeek Flash", "Gemini", "Kimi", "Qwen", "Qwen Lite", "Qwen Max"} <= healthy
+    assert "Aion" not in healthy
+    # DeepSeek Lite reads disabled, and a disabled preset wins no set at any
+    # ratio: the concise answers with writing sets keep no enabled carrier.
+    assert "DeepSeek Lite" not in selectable_presets(1.4)
     # Flash takes the generic sets at every open pressure. MiMo carries the
     # same four traits under a lower index, so it wins no set and reads
     # unreachable on both sides.
@@ -1001,33 +1015,38 @@ def test_selectable_presets_names_the_live_reach_of_the_routing() -> None:
     assert "MiMo" not in selectable_presets(None)
     assert "MiMo" not in selectable_presets(1.4)
     # The cost bar holds the costly tier out under the gate band: the
-    # relay-tier presets free at the 1.25 band.
-    for name in ("Kimi", "Aion", "Qwen Max"):
+    # relay-tier presets free at the 1.25 band. Aion frees at no band: its
+    # price reads over the cost ceiling.
+    for name in ("Kimi", "Qwen Max"):
         assert name not in selectable_presets(1.24)
         assert name in selectable_presets(1.25)
     # A shadowed preset never wins at any pressure: a cheaper or richer
     # preset answers every request it could. Flash answers every set GLM
     # Vision, Grok, and MiMo carried, and Kimi answers every set DeepSeek
     # Pro carried since its price fell under Pro's. The enabled Gemini 4
-    # trio and MiniMax win no contest at any open ratio.
+    # trio and MiniMax win no contest at any open ratio, and the cost
+    # ceiling keeps Grok, Carbon, and Neon out at every ratio.
     for ratio in (None, 1.0, 1.2, 1.25, 1.4):
         assert {
             "DeepSeek Pro", "MiMo", "GLM 1M", "GLM Vision", "Grok", "Inkling", "MiniMax", "Nemotron Ultra"
           , "Nemotron Lightning", "Gemini Hydrogen", "Gemini Carbon", "Gemini Neon", "Ergo", "Hy4"
         }.isdisjoint(selectable_presets(ratio))
-    # The floor band leaves the cheapest enabled preset alone. Qwen 4 Lite
-    # holds 0.89 to 0.91. Nemotron Lightning reads unreachable at 0.89 and 0.90.
+    # The floor band leaves the cheapest enabled preset alone at 0.89. Qwen
+    # 4 Lite holds the band to 0.906, and Mistral Nano joins it from 0.893.
+    # Nemotron Lightning reads unreachable at 0.89 and 0.90.
     assert selectable_presets(0.89) == {"Qwen 4 Lite"}
+    assert selectable_presets(0.90) == {"Qwen 4 Lite", "Mistral Nano"}
     assert "Qwen 4 Lite" not in selectable_presets(0.95)
     assert "Nemotron Lightning" not in selectable_presets(0.89)
     assert "Nemotron Lightning" not in selectable_presets(0.90)
     # The nsfw needs ride the 18+ gate: Qwen wins only through an nsfw
     # need, Qwen Max keeps a clean path (the coding, reasoning, and
-    # thorough answers trio it alone carries).
+    # thorough answers trio it alone carries), and Aion reads over the cost
+    # ceiling on both paths.
     gated = selectable_presets(None, nsfw_allowed=False)
     assert "Qwen" not in gated
     assert "Qwen Max" in gated
-    assert "Aion" in gated
+    assert "Aion" not in gated
 
 
 def test_the_vision_image_limit_names_the_backend_ceiling() -> None:
@@ -1062,11 +1081,54 @@ def test_negative_traits_name_the_quirks_of_the_entry() -> None:
 def test_the_default_model_rides_the_best_value_preset() -> None:
     # The value pick is the enabled preset with the best intelligence
     # index a dollar of workload cost buys, computed from the live catalog:
-    # Qwen 4 Lite leads today (25 over 0.78), Flash follows (41 over 2.895),
-    # MiMo comes third (27 over 2.6975).
+    # Mistral Nano leads today (33 over 0.954), Qwen 4 Lite follows (24
+    # over 0.78), Mistral Flash comes third (37 over 1.908).
     # A preset without a score stays out of the contest.
-    assert best_value_preset() == "Qwen 4 Lite"
-    assert VeniceApiProvider().default_model() == "Qwen 4 Lite"
+    assert best_value_preset() == "Mistral Nano"
+    assert VeniceApiProvider().default_model() == "Mistral Nano"
+
+
+def test_the_automatic_selection_stays_under_the_cost_ceiling() -> None:
+    # A preset priced over VENICE_ROUTING_COST_CEILING never joins the
+    # automatic selection, whatever the credit ratio: the bar never reads
+    # over the ceiling, the selection never lands on the preset, the
+    # overload ladder never steps onto it, and the default model never
+    # rides it. A preset at or under the ceiling clears the bar at the open
+    # routing.
+    assert VENICE_ROUTING_COST_CEILING == 50.0
+    provider = VeniceApiProvider()
+    over = {
+        name for name, preset in VENICE_CHAT_PRESETS.items()
+        if preset.get("cost", 0.0) > VENICE_ROUTING_COST_CEILING
+    }
+    ids = [
+        variant
+        for preset in VENICE_CHAT_PRESETS.values()
+        for variant in (preset.get("normal"), preset.get("nsfw"))
+        if variant
+    ]
+    for model in ids:
+        assert provider.preset_fallback(model) not in over
+    assert best_value_preset() not in over
+    for ratio in (None, 0.89, 0.95, 1.0, 1.1, 1.2, 1.24, 1.25, 1.3, 1.4, 1.5, 2.0, 10.0):
+        bar = routing_cost_bar(ratio)
+        assert bar is not None and bar <= VENICE_ROUTING_COST_CEILING
+        assert over.isdisjoint(selectable_presets(ratio))
+    for name, preset in VENICE_CHAT_PRESETS.items():
+        if not preset.get("disabled") and name not in over:
+            assert routing_cost_bar(None) >= preset.get("cost", 0.0)
+
+
+def test_a_none_ceiling_leaves_the_selection_unbarred(monkeypatch) -> None:
+    # A ceiling of None lifts the bar: it reads None at and above the gate
+    # band and on an unread ratio, and the ladder steps past the former
+    # ceiling again. The slide under the gate band keeps its shape.
+    monkeypatch.setattr(routing_decisions, "VENICE_ROUTING_COST_CEILING", None)
+    monkeypatch.setattr(venice_provider_module, "VENICE_ROUTING_COST_CEILING", None)
+    assert routing_cost_bar(None) is None
+    assert routing_cost_bar(1.25) is None
+    assert routing_cost_bar(1.24) is not None
+    assert VeniceApiProvider().preset_fallback("z-ai-glm-5-3") == "Grok"
 
 
 def test_extra_payload_caps_the_output_tokens_of_a_known_model() -> None:
@@ -1127,14 +1189,16 @@ def test_the_nemotron_presets_sit_in_price_order() -> None:
     # Lightning, Super, Ultra: the catalog order follows the price.
     order = [name for name in VENICE_CHAT_PRESETS if name.startswith("Nemotron")]
     assert order == ["Nemotron Lightning", "Nemotron Super", "Nemotron Ultra"]
-    assert [VENICE_CHAT_PRESETS[name]["cost"] for name in order] == [1.2, 5.54, 23]
+    assert [VENICE_CHAT_PRESETS[name]["cost"] for name in order] == [1.2, 5.54, 14.8]
     # Lightning rides its id with the 32K output cap of the live list.
     payload = provider.extra_payload(7, "Nemotron Lightning")
     assert payload["model"] == "nvidia-nemotron-3-5-lightning-30b-a3b"
     assert payload["max_tokens"] == 32768
-    # The overload ladder keeps its shape around the preset.
-    assert provider.preset_fallback("qwen-4-35b-a3b") == "Nemotron Lightning"
-    assert provider.preset_fallback("nvidia-nemotron-3-5-lightning-30b-a3b") == "MiMo"
+    # The overload ladder keeps its shape around the preset: the Mistral 5
+    # pair sits on both sides of it.
+    assert provider.preset_fallback("qwen-4-35b-a3b") == "Mistral Nano"
+    assert provider.preset_fallback("mistral-5-nano") == "Nemotron Lightning"
+    assert provider.preset_fallback("nvidia-nemotron-3-5-lightning-30b-a3b") == "Mistral Flash"
 
 
 def test_the_gemma_preset_carries_no_18_plus_variant() -> None:
