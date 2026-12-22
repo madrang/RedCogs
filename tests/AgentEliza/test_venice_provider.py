@@ -247,10 +247,10 @@ async def test_the_activity_tool_rides_the_credit_ratio() -> None:
     assert switches == []
     assert activities == ["a scene"]
     # A drawn balance keeps the costly carriers out: the vision with writing
-    # pair frees past the 1.25 band, and Kimi takes the switch. The roleplay
+    # pair frees from ratio 1.701, and Kimi takes the switch. The roleplay
     # need reads no carrier at any ratio: Aion sits over the cost ceiling, so
     # the report names the missing carrier and the conversation stays.
-    ratios[0] = 1.25
+    ratios[0] = 1.71
     answer = await entry["handler"]({"activity": "a scene", "capabilities": ["vision", "writing"]}, engine)
     assert answer.startswith("The activity is 'a scene'. Active preset: Kimi.")
     assert switches == ["Kimi"]
@@ -935,15 +935,17 @@ def test_select_preset_filters_then_scores_the_survivors() -> None:
     assert select_preset({}, activity="roleplay") is None
     assert select_preset({}, activity="roleplay", ratio=1.22) is None
     assert select_preset({}, activity="roleplay", ratio=1.25) is None
-    # The thorough answers pick lands on Kimi, behind the cost bar on a
-    # drawn balance.
+    # The thorough answers pick lands on Kimi at the open routing. A drawn
+    # balance keeps it behind the cost bar to ratio 1.70, and no cheaper
+    # preset carries the trait alone.
     assert select_preset({"thorough answers": 0.9}) == "Kimi"
-    assert select_preset({"thorough answers": 0.9}, ratio=1.3) == "Kimi"
-    # The sliding cost bar: Kimi alone carries vision with writing, the bar
-    # keeps it out under the gate band and frees it at the band.
+    assert select_preset({"thorough answers": 0.9}, ratio=1.3) is None
+    assert select_preset({"thorough answers": 0.9}, ratio=1.71) == "Kimi"
+    # The rising cost bar: Kimi alone carries vision with writing, the bar
+    # keeps it out to ratio 1.70 and frees it from 1.71.
     assert select_preset({"vision": 0.9, "writing": 0.9}) == "Kimi"
-    assert select_preset({"vision": 0.9, "writing": 0.9}, ratio=1.24) is None
-    assert select_preset({"vision": 0.9, "writing": 0.9}, ratio=1.25) == "Kimi"
+    assert select_preset({"vision": 0.9, "writing": 0.9}, ratio=1.70) is None
+    assert select_preset({"vision": 0.9, "writing": 0.9}, ratio=1.71) == "Kimi"
     # The nsfw need dies unless the session allows it: behind the gate Qwen
     # answers the need, the cheapest enabled nsfw carrier, with the gate
     # closed the generic pick returns.
@@ -966,7 +968,7 @@ def test_the_quirk_malus_costs_a_preset_like_half_a_trait() -> None:
     assert select_preset({"vision": 0.9, "reasoning": 0.9, "concise answers": 0.9}) == "Qwen Lite"
     # Qwen sole-carries vision with nsfw behind the gate.
     assert select_preset({"vision": 0.9, "nsfw": 0.9}, nsfw_allowed=True) == "Qwen"
-    # The low band holds the cheap tier. The bar of 1.59 at 0.90 admits Qwen
+    # The low band holds the cheap tier. The bar of 1.35 at 0.90 admits Qwen
     # 4 Lite, Mistral Nano, and Nemotron Lightning. Mistral Nano at 0.954
     # wins the generic set at 0.90 on its index lead (33 over 24), a lead of
     # 0.225 traits over a price gap of 0.022.
@@ -1014,12 +1016,12 @@ def test_selectable_presets_names_the_live_reach_of_the_routing() -> None:
     assert "DeepSeek Flash" in selectable_presets(1.4)
     assert "MiMo" not in selectable_presets(None)
     assert "MiMo" not in selectable_presets(1.4)
-    # The cost bar holds the costly tier out under the gate band: the
-    # relay-tier presets free at the 1.25 band. Aion frees at no band: its
-    # price reads over the cost ceiling.
+    # The cost bar holds the costly tier out under its top mark: the two
+    # free near the top of the line, Qwen Max from 1.689 and Kimi from
+    # 1.701. Aion frees at no ratio: its price reads over the cost ceiling.
     for name in ("Kimi", "Qwen Max"):
-        assert name not in selectable_presets(1.24)
-        assert name in selectable_presets(1.25)
+        assert name not in selectable_presets(1.68)
+        assert name in selectable_presets(1.75)
     # A shadowed preset never wins at any pressure: a cheaper or richer
     # preset answers every request it could. Flash answers every set GLM
     # Vision, Grok, and MiMo carried, and Kimi answers every set DeepSeek
@@ -1032,7 +1034,8 @@ def test_selectable_presets_names_the_live_reach_of_the_routing() -> None:
           , "Nemotron Lightning", "Gemini Hydrogen", "Gemini Carbon", "Gemini Neon", "Ergo", "Hy4"
         }.isdisjoint(selectable_presets(ratio))
     # The floor band leaves the cheapest enabled preset alone at 0.89. Qwen
-    # 4 Lite holds the band to 0.906, and Mistral Nano joins it from 0.893.
+    # 4 Lite holds the band alone to 0.893, and Mistral Nano joins it from
+    # 0.894 and holds it to 0.913.
     # Nemotron Lightning reads unreachable at 0.89 and 0.90.
     assert selectable_presets(0.89) == {"Qwen 4 Lite"}
     assert selectable_presets(0.90) == {"Qwen 4 Lite", "Mistral Nano"}
@@ -1119,15 +1122,52 @@ def test_the_automatic_selection_stays_under_the_cost_ceiling() -> None:
             assert routing_cost_bar(None) >= preset.get("cost", 0.0)
 
 
+def test_the_top_credit_ratio_reaches_the_cost_ceiling() -> None:
+    # Venice banks at most three allowances, so a full bank reads the credit
+    # ratio 3 at the start of a cycle. There the cost bar reads the cost
+    # ceiling, the maximum allowed operating cost, and every enabled preset
+    # priced at or under the ceiling clears the bar.
+    bar = routing_cost_bar(3.0)
+    assert bar == VENICE_ROUTING_COST_CEILING
+    for name, preset in VENICE_CHAT_PRESETS.items():
+        cost = preset.get("cost", 0.0)
+        if not preset.get("disabled") and cost <= VENICE_ROUTING_COST_CEILING:
+            assert cost <= bar, name
+
+
+def test_the_cost_bar_reaches_the_ceiling_at_its_mark_and_no_earlier() -> None:
+    # The rule: the cost ceiling reads reachable at VENICE_ROUTING_COST_BAR_AT
+    # and at every ratio over it, and at no ratio under it. Under the mark the
+    # bar rises on one straight line: it reads the cheapest enabled preset at
+    # the routing floor, and its step a unit of ratio reads the same on the
+    # whole line.
+    mark = routing_decisions.VENICE_ROUTING_COST_BAR_AT
+    floor = routing_decisions.VENICE_CREDIT_ROUTING_FLOOR
+    cheapest = min(
+        preset.get("cost", 0.0)
+        for preset in VENICE_CHAT_PRESETS.values()
+        if not preset.get("disabled")
+    )
+    under = [routing_cost_bar(floor + (mark - floor) * part / 1000) for part in range(1000)]
+    assert max(under) < VENICE_ROUTING_COST_CEILING
+    assert abs(under[0] - cheapest) < 1e-9
+    steps = [b - a for a, b in zip(under, under[1:])]
+    assert min(steps) > 0
+    assert max(steps) - min(steps) < 1e-9
+    for ratio in (mark, mark + 0.01, 2.0, 3.0):
+        assert routing_cost_bar(ratio) == VENICE_ROUTING_COST_CEILING
+
+
 def test_a_none_ceiling_leaves_the_selection_unbarred(monkeypatch) -> None:
-    # A ceiling of None lifts the bar: it reads None at and above the gate
-    # band and on an unread ratio, and the ladder steps past the former
-    # ceiling again. The slide under the gate band keeps its shape.
+    # A ceiling of None lifts the bar: it reads None at and above the routing
+    # floor, on an unread ratio included, and the ladder steps past the
+    # former ceiling again. The floor keeps its pin to the cheapest enabled
+    # preset.
     monkeypatch.setattr(routing_decisions, "VENICE_ROUTING_COST_CEILING", None)
     monkeypatch.setattr(venice_provider_module, "VENICE_ROUTING_COST_CEILING", None)
     assert routing_cost_bar(None) is None
-    assert routing_cost_bar(1.25) is None
-    assert routing_cost_bar(1.24) is not None
+    assert routing_cost_bar(1.0) is None
+    assert routing_cost_bar(0.885) is not None
     assert VeniceApiProvider().preset_fallback("z-ai-glm-5-3") == "Grok"
 
 

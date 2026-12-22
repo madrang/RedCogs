@@ -8,7 +8,7 @@ from .catalog import (
   JEV_MODEL_ID, VENICE_CHAT_CAPABILITIES, VENICE_CHAT_PRESETS
   , VENICE_CREDIT_GATE_BUFFER, VENICE_CREDIT_ROUTING_FLOOR
   , VENICE_MUSIC_CONSTRAINTS, VENICE_MUSIC_LENGTH_PRICES, VENICE_MUSIC_MODELS
-  , VENICE_ROUTING_COST_BAR, VENICE_ROUTING_COST_BAR_AT, VENICE_ROUTING_COST_CEILING
+  , VENICE_ROUTING_COST_BAR_AT, VENICE_ROUTING_COST_CEILING
   , VENICE_ROUTING_INTELLIGENCE_SPAN
   , VENICE_ROUTING_PRESSURE_MAX, VENICE_ROUTING_PRESSURE_MIN, VENICE_ROUTING_QUIRK_MALUS, VENICE_ROUTING_TRAIT_AT,
 )
@@ -166,10 +166,10 @@ def _cost_pressure(ratio: float | None) -> float:
 def routing_cost_bar(ratio: float | None) -> float | None:
     """
        The cost bar the chat selection carries at a credit ratio.
-       The bar reads VENICE_ROUTING_COST_CEILING at or above the gate band and on an unread ratio.
-       Between the gate band and the routing floor, the bar slides linearly from VENICE_ROUTING_COST_BAR down to the cheapest enabled preset.
+       The bar reads VENICE_ROUTING_COST_CEILING at or above VENICE_ROUTING_COST_BAR_AT and on an unread ratio.
+       Between the routing floor and that mark, the bar rises on one straight line from the cheapest enabled preset to VENICE_ROUTING_COST_CEILING.
        Under the floor, the bar pins at the cheapest enabled preset.
-       A ceiling of None leaves the selection unbarred at or above the gate band and on an unread ratio.
+       A ceiling of None leaves the selection unbarred at and above the routing floor, on an unread ratio included.
     """
     if ratio is None or ratio >= VENICE_ROUTING_COST_BAR_AT:
         return VENICE_ROUTING_COST_CEILING
@@ -180,9 +180,11 @@ def routing_cost_bar(ratio: float | None) -> float | None:
     )
     if ratio < VENICE_CREDIT_ROUTING_FLOOR:
         return cheapest
+    if VENICE_ROUTING_COST_CEILING is None:
+        return None
     span = VENICE_ROUTING_COST_BAR_AT - VENICE_CREDIT_ROUTING_FLOOR
     part = (ratio - VENICE_CREDIT_ROUTING_FLOOR) / span
-    return cheapest + (VENICE_ROUTING_COST_BAR - cheapest) * part
+    return cheapest + (VENICE_ROUTING_COST_CEILING - cheapest) * part
 
 
 def longest_song(model: str, ceiling: float | None) -> int | None:
@@ -246,9 +248,10 @@ def select_preset(strengths: dict, activity: str | None = None, nsfw_allowed: bo
        them, and an nsfw need dies unless the session allows it. The stages
        remove the presets that miss a needed trait: nsfw first, the activity,
        the detail side, then vision. The cost bar removes a preset priced
-       over it: the bar reads VENICE_ROUTING_COST_CEILING at and above the
-       gate band and slides down to the cheapest enabled preset at the
-       routing floor. The survivors score
+       over it: the bar reads VENICE_ROUTING_COST_CEILING at and above
+       VENICE_ROUTING_COST_BAR_AT and on an unread ratio, and falls on one
+       straight line to the cheapest enabled preset at the routing floor.
+       The survivors score
        by extra traits minus the cost pressure and the quirk malus, plus the
        intelligence index weighed so its enabled span reads one trait (two
        quirks read like one missing trait, and an unlisted preset reads the

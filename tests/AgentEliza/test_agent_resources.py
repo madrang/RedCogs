@@ -44,10 +44,10 @@ def test_the_chat_document_lists_the_presets_and_the_glossary() -> None:
 
 
 def test_the_chat_document_marks_the_live_routing_reach() -> None:
-    # A ratio past the gate band names the cost ceiling of the routing: the
-    # sole carrier of a trait pair reads reachable, a shadowed preset reads
-    # unreachable.
-    text = entries_by_uri({"ratio": 1.3})["provider/models.md"]["build"]()
+    # A ratio at the top mark of the cost bar names the cost ceiling of the
+    # routing: the sole carrier of a trait pair reads reachable, a shadowed
+    # preset reads unreachable.
+    text = entries_by_uri({"ratio": 1.75})["provider/models.md"]["build"]()
     assert "the chat routing runs under a $50.00 cost bar" in text
     assert (
         "- Kimi (kimi-k3-1-pro) — $47.2 — long context, vision, coding, thorough answers, writing — reachable"
@@ -61,10 +61,10 @@ def test_the_chat_document_marks_the_live_routing_reach() -> None:
     ) in open_text
     # The unknown ratio keeps the routing open.
     assert "The credit ratio reads unknown" in entries_by_uri()["provider/models.md"]["build"]()
-    # Under the gate band the bar slides: the state line names the live
-    # bar, and the presets priced over it read unreachable.
+    # Under the top mark the bar rises: the state line names the live bar,
+    # and the presets priced over it read unreachable.
     gated = entries_by_uri({"ratio": 1.2})["provider/models.md"]["build"]()
-    assert "the chat routing runs under a $25.94 cost bar" in gated
+    assert "the chat routing runs under a $18.52 cost bar" in gated
     assert (
         "- Kimi (kimi-k3-1-pro) — $47.2 — long context, vision, coding, thorough answers, writing — unreachable"
     ) in gated

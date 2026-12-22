@@ -306,15 +306,14 @@ VENICE_ROUTING_QUIRK_MALUS = 0.5
 # enabled scores.
 VENICE_ROUTING_INTELLIGENCE_SPAN = 1.0
 # The costly-preset bar of the chat routing: a preset priced over the bar
-# stays out of the selection. The bar reads VENICE_ROUTING_COST_BAR under
-# the gate band, slides down to the cheapest enabled preset at the routing
-# floor, and pins there under it. The bands mirror the media ceilings: the
-# top band of the media limits shares the gate band value. At and above the
-# gate band, and on an unread ratio, the bar reads VENICE_ROUTING_COST_CEILING.
-VENICE_ROUTING_COST_BAR = 30.0
-VENICE_ROUTING_COST_BAR_AT = 1.25
+# stays out of the selection. The bar reads the cheapest enabled preset at
+# the routing floor and pins there under it. It rises on one straight line
+# to VENICE_ROUTING_COST_CEILING at VENICE_ROUTING_COST_BAR_AT, and reads
+# the ceiling at and above that mark and on an unread ratio.
+VENICE_ROUTING_COST_BAR_AT = 1.75
 # The cost ceiling of the automatic selection. The cost bar reads it at and
-# above the gate band and on an unread ratio. The overload ladder and the
+# above VENICE_ROUTING_COST_BAR_AT and on an unread ratio. The straight line
+# of the bar under that mark rises to it. The overload ladder and the
 # default model skip a preset priced over it. Such a preset stays a manual
 # choice. None lifts the ceiling.
 VENICE_ROUTING_COST_CEILING = 50.0
