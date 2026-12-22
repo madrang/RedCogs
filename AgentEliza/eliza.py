@@ -1825,31 +1825,47 @@ class Eliza(commands.Cog):
 
     @eliza_group.command(name="poke")
     @commands.is_owner()
-    async def eliza_poke(self, ctx: commands.Context, channel: discord.TextChannel, *, message: str) -> None:
-        """Wake the agent of a channel with a harness instruction. Owner only.
+    async def eliza_poke(self, ctx: commands.Context, channel_or_user: discord.TextChannel | discord.User, *, message: str) -> None:
+        """Wake the agent of a channel or of a direct-message conversation with a harness instruction. Owner only.
 
-        The message reaches the agent as a `[harness]` block, with no user message, and the reply posts in the channel.
-        The channel reads its id, its mention, or its exact name.
+        The message reaches the agent as a `[harness]` block, with no user message, and the reply posts in the conversation of the target.
+        A channel reads its id, its mention, or its exact name.
+        A user reads a mention, an id, a username, or a global name, and the agent answers in the direct messages of that user.
         """
         if self._closed:
             await self._command_reply(ctx, "The agent is closed. Reload the cog to start it again.")
             return
-        log.info(
-            "poke -> %s: %s"
-            , session_label("channel", channel.id, channel=channel)
-            , _log_snippet(message)
-        )
-        await self._command_reply(ctx, f"The agent of {channel.mention} wakes with the instruction.")
+        if isinstance(channel_or_user, discord.TextChannel):
+            # A channel target rides the session of the channel.
+            place = channel_or_user
+            session_id = channel_or_user.id
+            where = channel_or_user.mention
+            label = session_label("channel", session_id, channel=channel_or_user)
+        else:
+            # A user target rides the direct-message session of that user.
+            # The conversation opens when the bot holds no channel with the user.
+            user = channel_or_user
+            try:
+                place = user.dm_channel or await user.create_dm()
+            except discord.HTTPException:
+                log.warning("The direct message conversation with user %s did not open.", user.id, exc_info=True)
+                await self._command_reply(ctx, f"The direct message conversation with {user.display_name} did not open. The bot log has the details.")
+                return
+            session_id = user.id
+            where = f"the direct messages of {user.display_name}"
+            label = session_label("user", session_id, user_name=user.display_name)
+        log.info("poke -> %s: %s", label, _log_snippet(message))
+        await self._command_reply(ctx, f"The agent in {where} wakes with the instruction.")
         result = await self._poll_trigger(
-            channel.id, channel, f"[harness] {message.strip()} [/harness]", tag=f"poke-{ctx.message.id}"
+            session_id, place, f"[harness] {message.strip()} [/harness]", tag=f"poke-{ctx.message.id}"
         )
         if result is None:
             # A failure: the harness trigger logged its traceback.
-            note = f"The agent of {channel.mention} did not run the instruction. The bot log has the details."
+            note = f"The agent in {where} did not run the instruction. The bot log has the details."
         elif not result[0]:
-            note = f"The agent of {channel.mention} read the instruction and chose to stay silent."
+            note = f"The agent in {where} read the instruction and chose to stay silent."
         elif not result[1]:
-            note = f"The agent of {channel.mention} answered, but no message reached the channel."
+            note = f"The agent in {where} answered, but no message reached the conversation."
         else:
             return
         await self._command_reply(ctx, note)
