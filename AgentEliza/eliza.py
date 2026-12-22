@@ -1334,10 +1334,14 @@ class Eliza(commands.Cog):
         """A retracted native poll vote updates the tracked voters."""
         await self.polls.native_vote(payload.message_id, payload.user_id, False)
 
-    async def _poll_trigger(self, session_id: int, channel, harness_text: str) -> None:
-        """A harness event without a user message (a poll close, a song outcome) wakes the agent: the harness text in, the reply posted."""
+    async def _poll_trigger(self, session_id: int, channel, harness_text: str, *, tag: str | None = None) -> tuple[bool, bool] | None:
+        """
+        A harness event without a user message (a poll close, a song outcome, a poke) wakes the agent: the harness text in, the reply posted.
+        The tag names the overflow file of the reply, and None reads the poll tag.
+        Returns (yielded, posted) of the reply, or None when the maintenance state or a failure stopped it.
+        """
         if self._closed:
-            return
+            return None
         guild = getattr(channel, "guild", None)
         user = getattr(channel, "recipient", None) if guild is None else None
         async with contextlib.AsyncExitStack() as stack:
@@ -1345,7 +1349,7 @@ class Eliza(commands.Cog):
             with contextlib.suppress(aiohttp.ClientError, asyncio.TimeoutError, discord.HTTPException):
                 await stack.enter_async_context(channel.typing())
             try:
-                yielded, _ = await self._stream_reply(
+                yielded, posted = await self._stream_reply(
                     channel
                     , self.engine.generate_reply(IncomingMessage(
                         channel_id=channel.id
@@ -1357,15 +1361,23 @@ class Eliza(commands.Cog):
                         , is_owner=user is not None and await self.bot.is_owner(user)
                     ))
                     , discord.AllowedMentions.all()
-                    , tag=f"poll-{session_id}"
+                    , tag=tag or f"poll-{session_id}"
                 )
             except Exception:
-                log.exception("The poll trigger reply failed for channel %s:", channel.id)
-                return
+                log.exception("The harness trigger reply failed for channel %s:", channel.id)
+                return None
         if not yielded:
-            # The agent chose the no-reply tag on a poll completion.
-            log.info("The poll trigger of session %s got a no-reply answer.", session_id)
-            return
+            # The agent chose the no-reply tag on a harness event.
+            log.info("The harness trigger of session %s got a no-reply answer.", session_id)
+            return False, False
+        return True, posted
+
+    async def _command_reply(self, ctx: commands.Context, text: str) -> None:
+        """
+        Answer a command as a reply to its message, with no mention.
+        The agent only posts plainly, so the backfill keeps a bot reply out of the context.
+        """
+        await ctx.reply(text, mention_author=False, allowed_mentions=discord.AllowedMentions.none())
 
     #
     # Admin commands
@@ -1810,6 +1822,37 @@ class Eliza(commands.Cog):
             f"The agent is closed. {count} session(s) compacted and dropped. "
             "Messages get the maintenance notice until the cog is reloaded."
         )
+
+    @eliza_group.command(name="poke")
+    @commands.is_owner()
+    async def eliza_poke(self, ctx: commands.Context, channel: discord.TextChannel, *, message: str) -> None:
+        """Wake the agent of a channel with a harness instruction. Owner only.
+
+        The message reaches the agent as a `[harness]` block, with no user message, and the reply posts in the channel.
+        The channel reads its id, its mention, or its exact name.
+        """
+        if self._closed:
+            await self._command_reply(ctx, "The agent is closed. Reload the cog to start it again.")
+            return
+        log.info(
+            "poke -> %s: %s"
+            , session_label("channel", channel.id, channel=channel)
+            , _log_snippet(message)
+        )
+        await self._command_reply(ctx, f"The agent of {channel.mention} wakes with the instruction.")
+        result = await self._poll_trigger(
+            channel.id, channel, f"[harness] {message.strip()} [/harness]", tag=f"poke-{ctx.message.id}"
+        )
+        if result is None:
+            # A failure: the harness trigger logged its traceback.
+            note = f"The agent of {channel.mention} did not run the instruction. The bot log has the details."
+        elif not result[0]:
+            note = f"The agent of {channel.mention} read the instruction and chose to stay silent."
+        elif not result[1]:
+            note = f"The agent of {channel.mention} answered, but no message reached the channel."
+        else:
+            return
+        await self._command_reply(ctx, note)
 
     @eliza_group.group(name="memory", invoke_without_command=True)
     async def eliza_memory(self, ctx: commands.Context) -> None:

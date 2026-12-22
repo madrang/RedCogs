@@ -67,6 +67,7 @@ Owner commands:
 | Command | Description |
 | --- | --- |
 | `[p]eliza setdmrules <text>` | Sets the rules of the direct-message system prompt. |
+| `[p]eliza poke <channel> <message>` | Wakes the agent of a channel with a harness instruction, with no user message. The agent posts its reply in the channel. The channel reads its id, its mention, or its exact name. |
 
 ## End-user data
 
