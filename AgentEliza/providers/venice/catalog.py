@@ -318,10 +318,11 @@ VENICE_ROUTING_COST_BAR_AT = 1.75
 # choice. None lifts the ceiling.
 VENICE_ROUTING_COST_CEILING = 50.0
 # The decision model of the chat routing: a fresh session asks it which chat
-# preset fits its opening message. Source: the live decision list
-# (GET /models?type=decision, read 2026-09-20), the only id it publishes.
+# preset fits its opening message. Jev 1.16 (System One), released Dec 20, 2026.
+# Source: the live decision list (GET /models?type=decision, read 2026-12-25),
+# which publishes the id beside jev-latest and clef-api.
 # The input price rides at $0.042 per 1M tokens, the answers stay free.
-JEV_MODEL_ID = "jev-latest"
+JEV_MODEL_ID = "jev-1-16-0"
 # The capabilities the agent can ask of the environment tool. One settled vocabulary: the same words in the schema enum, the catalog traits, and the tool answers, in the language a user types — no spec terms.
 # The coding trait mirrors the optimizedForCode flag of the live model list. The roleplay and storytelling traits ride the Aion pair.
 # The concise answers and thorough answers traits mark the size pairs: the lite and mini presets answer concisely, the regular and pro presets thoroughly.
@@ -356,7 +357,7 @@ VENICE_FIXED_TOOLS = (
 # An entry may carry negative_traits, the quirks its models carry: a narrow tool surface, an eager reader, stiff prose. The names never join a request
 # (the decision flow and the environment tool ask for capabilities alone). The selection scores them through VENICE_ROUTING_QUIRK_MALUS. They also exist
 # for the agent-facing notes and for the prompt patches that may come to compensate the quirks we want to avoid.
-# An entry may carry intelligence_index, the Artificial Analysis Intelligence Index score of its model (v5.1, read 2026-12-20, or v5.0.1 and v5.0.2 where the comment of the entry names the scale). An entry without the key
+# An entry may carry intelligence_index, the Artificial Analysis Intelligence Index score of its model (v5.1, read 2026-12-20, or v5.1.1, v5.0.1, and v5.0.2 where the comment of the entry names the scale). An entry without the key
 # reads the mean of the enabled scores at selection: the relay products and the unlisted builds sit outside the index. The selection weighs the score
 # through VENICE_ROUTING_INTELLIGENCE_SPAN.
 # The comment on each entry names the release date of its model ids (the created field of the live list).
@@ -373,12 +374,12 @@ VENICE_CHAT_PRESETS = {
     }
   , "DeepSeek Flash": {
         # The 1017 build retires on Dec 29, 2026. Venice names the 1214 build as its replacement.
-        # The index score reads the v5.1 scale (read 2026-12-20).
+        # The index score reads the v5.1.1 scale (read 2026-12-25).
         "normal": "deepseek-v4-1-flash-1214"  # released Dec 13, 2026, cheaper per workload than the 1017 build (3.926)
       , "traits": ["long context", "vision", "coding", "reasoning"]
       , "cost": 2.895
-      , "intelligence_index": 38
-      , "nsfw": "deepseek-v4-1-flash-1017-uncensored"  # released Oct 26, 2026, an abliterated variant of the 1017 build at 5.8245 operating
+      , "intelligence_index": 40
+      , "nsfw": "deepseek-v4-1-flash-1017-uncensored"  # released Oct 26, 2026, an abliterated variant of the 1017 build at 2.91225 operating
     }
   , "DeepSeek Pro": {
         # The index score reads the v5.0.2 scale (read 2026-12-18), the last published figure.
@@ -407,7 +408,7 @@ VENICE_CHAT_PRESETS = {
         # The index score reads the v5.0.1 scale (read 2026-11-18), the last published figure.
         # The leaderboard holds no row for the model.
         "normal": "gemini-3-8-flash"  # released Sep 2, 2026
-      , "traits": ["vision", "coding", "long context", "imagination", "concise answers"]
+      , "traits": ["vision", "long context", "imagination", "concise answers"]
       , "cost": 22.125
       , "intelligence_index": 31
       , "mcp": False
@@ -415,10 +416,11 @@ VENICE_CHAT_PRESETS = {
     }
     , "Gemini Hydrogen": {
         # 1M Ctx. The cheapest tier of the Gemini 4 line.
+        # The index score reads the v5.1.1 scale (read 2026-12-25).
         "normal": "gemini-4-hydrogen"  # released Nov 13, 2026
       , "traits": ["long context", "vision", "reasoning"]
       , "cost": 38.0625
-      , "intelligence_index": 50
+      , "intelligence_index": 51
       , "vision_images": 1  # the live spec reads supportsMultipleImages false (read 2026-12-06): one image rides a request
     }
     , "Gemini Helium": {
@@ -495,7 +497,7 @@ VENICE_CHAT_PRESETS = {
       , "traits": ["long context", "vision", "coding"]
       , "cost": 4.28
       , "intelligence_index": 26
-      , "nsfw": "glm-5-3-flash-uncensored"  # released Nov 12, 2026, an uncensored variant at 4.708 operating
+      , "nsfw": "glm-5-3-flash-uncensored"  # released Nov 12, 2026, an uncensored variant at 2.354 operating
     }
   , "GLM 1M": {
         # The index score reads the v5.0.1 scale, the last published figure.
@@ -516,12 +518,21 @@ VENICE_CHAT_PRESETS = {
     }
 
     # MoonshotAI
-  , "Kimi": {
+  , "Kimi Flash": {
+        # Untested on the harness - 1M Ctx. The live spec reads video input and the max default reasoning effort.
+        # The index score reads the v5.1.1 scale (read 2026-12-25).
+        "normal": "kimi-k3-2-flash"  # released Dec 24, 2026
+      , "traits": ["long context", "vision", "coding", "reasoning"]
+      , "cost": 5.196
+      , "intelligence_index": 44
+    }
+  , "Kimi Pro": {
+        # The index score reads the v5.1 scale (read 2026-12-20).
         "normal": "kimi-k3-1-pro"  # released Oct 22, 2026, cheaper per workload than the K3 (88.5)
       , "traits": ["long context", "vision", "coding", "thorough answers", "writing"]
       , "cost": 47.2
       , "intelligence_index": 43
-      , "nsfw": "obliteratus-kimi-k3-1-pro"  # released Dec 8, 2026, an uncensored variant at 47.2 operating
+      , "nsfw": "obliteratus-kimi-k3-1-pro"  # released Dec 8, 2026, an uncensored variant at 23.6 operating
     }
 
     # Alibaba
@@ -546,12 +557,12 @@ VENICE_CHAT_PRESETS = {
         # The leaderboard holds no row for the model.
         "normal": "qwen-3-8-27b"  # 262K Ctx, released Aug 17, 2026
       , "traits": ["vision", "nsfw", "reasoning", "concise answers"]
-      , "cost": 8.6
+      , "cost": 4.3
       , "intelligence_index": 20
       , "negative_traits": ["eager reader", "stiff prose"]
     }
   , "Qwen 4 Max": {
-        # Disabled, untested - 1M Ctx. The 4 generation of the Max line, with vision this time.
+        # Disabled, untested - 262K Ctx. The 4 generation of the Max line, with vision this time.
         "normal": "qwen-4-max"  # released Nov 15, 2026
       , "traits": ["long context", "vision", "coding", "reasoning"]
       , "cost": 34.3125
@@ -619,10 +630,11 @@ VENICE_CHAT_PRESETS = {
   , "Mistral Nano": {
         # Untested on the harness - 1M Ctx. The live spec reads no code flag.
         # The score over the price reads the best value of the catalog, so the preset takes the seat of the default model.
+        # The index score reads the v5.1.1 scale (read 2026-12-25).
         "normal": "mistral-5-nano"  # released Dec 19, 2026
       , "traits": ["long context", "vision", "reasoning"]
       , "cost": 0.954
-      , "intelligence_index": 33
+      , "intelligence_index": 34
     }
   , "Mistral": {
         # Disabled, untested - 256K Ctx.
@@ -681,7 +693,7 @@ VENICE_CHAT_PRESETS = {
         # 1M Ctx.
         # The index score reads the v5.1 scale (read 2026-12-20).
         "normal": "hy4"  # released Nov 24, 2026
-      , "traits": ["long context", "coding", "reasoning"]
+      , "traits": ["long context", "vision", "coding", "reasoning"]
       , "cost": 19.10125
       , "intelligence_index": 32
     }
@@ -697,6 +709,8 @@ VENICE_CHAT_PRESETS = {
     }
   , "Claude Sonnet": {
         # Disabled, untested - 1M Ctx.
+        # The index score reads the v5.1 scale (read 2026-12-20), the last published figure.
+        # The v5.1.1 leaderboard holds no row for the model.
         "normal": "claude-sonnet-5-5"  # released Sep 25, 2026
       , "traits": ["long context", "vision", "coding", "reasoning"]
       , "cost": 40.6
@@ -727,14 +741,14 @@ VENICE_CHAT_PRESETS = {
         # Disabled, untested - 1M Ctx. An abliterated DeepSeek V4.1 Flash base, the same backbone as the DeepSeek Flash preset.
         "normal": "abliteration-abliterated-model-large-flash-v2"  # released Dec 15, 2026
       , "traits": ["long context", "vision", "coding", "reasoning", "nsfw"]
-      , "cost": 25.75
+      , "cost": 12.875
       , "disabled": True
     }
   , "Abliterated Large": {
         # Disabled, untested - 1M Ctx. A GLM-5.3 build with the alignment removed, an always-on reasoner.
         "normal": "abliteration-abliterated-model-large-v2"  # released Sep 30, 2026
       , "traits": ["long context", "reasoning", "nsfw"]
-      , "cost": 60.8
+      , "cost": 30.4
       , "disabled": True
     }
 
@@ -743,20 +757,20 @@ VENICE_CHAT_PRESETS = {
         # Disabled: the backend ran buggy through the week (the operator's call, 2026-10-23). Returns when the backend stabilizes.
         "normal": "aion-labs-aion-3-5-mini"  # released Sep 22, 2026
       , "traits": ["nsfw", "roleplay", "storytelling", "concise answers"]
-      , "cost": 27.1
+      , "cost": 13.55
       , "disabled": True
     }
   , "Aion": {
         # Model based on the GLM family
         "normal": "aion-labs-aion-3-5"  # released Sep 22, 2026
       , "traits": ["nsfw", "reasoning", "roleplay", "storytelling", "thorough answers"]
-      , "cost": 114.375
+      , "cost": 57.1875
     }
 
   , "Venice Uncensored": {
         "normal": "venice-uncensored-1-2"  # released Apr 1, 2026
       , "traits": ["vision", "nsfw", "roleplay"]
-      , "cost": 3.3
+      , "cost": 1.65
       , "negative_traits": ["loops"]
       , "disabled": True # Spaz outs and repeat in loops the same 3 words. Broken!
     }
@@ -801,12 +815,13 @@ VENICE_CHAT_COMPLETION_TOKENS = {
   , "glm-5-3-flash-uncensored": 131072
   , "z-ai-glm-5-3": 131072
   , "inkling-2-mini": 131072
+  , "kimi-k3-2-flash": 131072
   , "kimi-k3-1-pro": 131072
   , "obliteratus-kimi-k3-1-pro": 131072
   , "qwen-4-35b-a3b": 65536
   , "qwen-3-8-flash": 131072
   , "qwen-3-8-27b": 65536
-  , "qwen-4-max": 393216
+  , "qwen-4-max": 65536
   , "qwen-3-8-2-4t-a95b": 65536
   , "aion-labs-aion-3-5-mini": 32768
   , "aion-labs-aion-3-5": 32768

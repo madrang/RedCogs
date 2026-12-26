@@ -32,7 +32,8 @@ def test_the_venice_documents_cover_the_four_catalogs() -> None:
 
 def test_the_chat_document_lists_the_presets_and_the_glossary() -> None:
     text = entries_by_uri()["provider/models.md"]["build"]()
-    assert "- Kimi (kimi-k3-1-pro) — $47.2 — long context, vision, coding, thorough answers, writing" in text
+    assert "- Kimi Flash (kimi-k3-2-flash) — $5.196 — long context, vision, coding, reasoning" in text
+    assert "- Kimi Pro (kimi-k3-1-pro) — $47.2 — long context, vision, coding, thorough answers, writing" in text
     # The quirks and the disabled state ride the line.
     assert "quirks: eager reader, stiff prose" in text
     assert "Venice Uncensored (venice-uncensored-1-2)" in text
@@ -50,7 +51,7 @@ def test_the_chat_document_marks_the_live_routing_reach() -> None:
     text = entries_by_uri({"ratio": 1.75})["provider/models.md"]["build"]()
     assert "the chat routing runs under a $50.00 cost bar" in text
     assert (
-        "- Kimi (kimi-k3-1-pro) — $47.2 — long context, vision, coding, thorough answers, writing — reachable"
+        "- Kimi Pro (kimi-k3-1-pro) — $47.2 — long context, vision, coding, thorough answers, writing — reachable"
     ) in text
     assert "- GLM 1M (z-ai-glm-5-3) — $47.95 — long context, coding, thorough answers — unreachable" in text
     # The enabled Gemini 4 trio reads unreachable at the open routing: no
@@ -66,7 +67,7 @@ def test_the_chat_document_marks_the_live_routing_reach() -> None:
     gated = entries_by_uri({"ratio": 1.2})["provider/models.md"]["build"]()
     assert "the chat routing runs under a $18.52 cost bar" in gated
     assert (
-        "- Kimi (kimi-k3-1-pro) — $47.2 — long context, vision, coding, thorough answers, writing — unreachable"
+        "- Kimi Pro (kimi-k3-1-pro) — $47.2 — long context, vision, coding, thorough answers, writing — unreachable"
     ) in gated
     # Under the routing floor the routing closes: every enabled preset
     # reads unreachable, the disabled ones keep their own marker.

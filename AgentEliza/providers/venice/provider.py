@@ -53,6 +53,7 @@ class VeniceApiProvider(Provider):
     context_lengths = {
         "z-ai-glm-5-3": 1_000_000
       , "venice-uncensored-1-2": 128_000
+      , "kimi-k3-2-flash": 1_000_000
       , "kimi-k3-1-pro": 1_000_000
       , "z-ai-glm-5-3-flash": 1_048_576
       , "zai-org-glm-4.7-flash": 128_000
@@ -102,6 +103,7 @@ class VeniceApiProvider(Provider):
       , "z-ai-glm-5-3-flash"
       , "glm-5-3-flash-uncensored"
       , "inkling-2-mini"
+      , "kimi-k3-2-flash"
       , "kimi-k3-1-pro"
       , "obliteratus-kimi-k3-1-pro"
       , "qwen-4-35b-a3b"
@@ -119,6 +121,7 @@ class VeniceApiProvider(Provider):
       , "mistral-5-flash"
       , "mistral-5-nano"
       , "muse-glimmer-1-5"
+      , "hy4"
       , "claude-haiku-5-5"
       , "claude-sonnet-5-5"
       , "openai-gpt-61-terra"
