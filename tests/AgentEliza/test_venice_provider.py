@@ -158,14 +158,14 @@ def test_preset_fallback_steps_onto_a_smaller_window() -> None:
     assert VeniceApiProvider().preset_fallback("grok-4-7") == "Qwen 4 Lite"
     assert VeniceApiProvider().preset_fallback("gemini-4-neon") == "Qwen 4 Lite"
     assert VeniceApiProvider().preset_fallback("gemini-4-carbon") == "Qwen 4 Lite"
-    # Qwen at its halved price steps onto Kimi Flash, Muse Glimmer onto Ergo,
-    # and Hy4 and MiniMax hold the ladder places between Ergo and Gemini.
+    # Qwen at its halved price steps onto Kimi Flash, and Muse Glimmer, Hy4,
+    # Ergo, and MiniMax hold the ladder places in price order up to Gemini.
     assert VeniceApiProvider().preset_fallback("z-ai-glm-5-3-flash") == "Qwen"
     assert VeniceApiProvider().preset_fallback("qwen-3-8-27b") == "Kimi Flash"
     assert VeniceApiProvider().preset_fallback("kimi-k3-2-flash") == "Muse Glimmer"
-    assert VeniceApiProvider().preset_fallback("muse-glimmer-1-5") == "Ergo"
-    assert VeniceApiProvider().preset_fallback("amazon-ergo-1-0") == "Hy4"
-    assert VeniceApiProvider().preset_fallback("hy4") == "MiniMax"
+    assert VeniceApiProvider().preset_fallback("muse-glimmer-1-5") == "Hy4"
+    assert VeniceApiProvider().preset_fallback("hy4") == "Ergo"
+    assert VeniceApiProvider().preset_fallback("amazon-ergo-1-0") == "MiniMax"
     assert VeniceApiProvider().preset_fallback("minimax-m4") == "Gemini"
 
 
@@ -972,10 +972,11 @@ def test_the_quirk_malus_costs_a_preset_like_half_a_trait() -> None:
     # Qwen sole-carries vision with nsfw behind the gate.
     assert select_preset({"vision": 0.9, "nsfw": 0.9}, nsfw_allowed=True) == "Qwen"
     # The low band holds the cheap tier. The bar of 1.35 at 0.90 admits Qwen
-    # 4 Lite, Mistral Nano, and Nemotron Lightning. Mistral Nano at 0.954
-    # wins the generic set at 0.90 on its index lead (34 over 24), a lead of
-    # 0.25 traits over a price gap of 0.022.
-    assert select_preset({}, ratio=0.90) == "Mistral Nano"
+    # 4 Lite and Nemotron Lightning, and Mistral Nano at 1.908 waits for the
+    # bar of 1.98 at 0.91. There it wins the generic set on its index lead
+    # (34 over 24), a lead of 0.25 traits over a price gap of 0.144.
+    assert select_preset({}, ratio=0.90) == "Qwen 4 Lite"
+    assert select_preset({}, ratio=0.91) == "Mistral Nano"
 
 
 def test_the_intelligence_index_weighs_one_trait_over_the_enabled_span() -> None:
@@ -1043,15 +1044,17 @@ def test_selectable_presets_names_the_live_reach_of_the_routing() -> None:
             "Kimi Flash", "DeepSeek Pro", "MiMo", "GLM 1M", "GLM Vision", "Grok", "Inkling", "MiniMax", "Nemotron Ultra"
           , "Nemotron Lightning", "Gemini Hydrogen", "Gemini Carbon", "Gemini Neon", "Ergo", "Hy4"
         }.isdisjoint(selectable_presets(ratio))
-    # The floor band leaves the cheapest enabled preset alone at 0.89. Qwen
-    # 4 Lite holds the band alone to 0.893, and Mistral Nano joins it from
-    # 0.894 and holds it to 0.913.
-    # Nemotron Lightning reads unreachable at 0.89 and 0.90.
+    # The floor band leaves the cheapest enabled preset alone from 0.89.
+    # Qwen 4 Lite holds the band alone to 0.909, and Mistral Nano joins it
+    # from 0.910 and holds it to 0.913.
+    # Nemotron Lightning reads unreachable at 0.89, 0.90, and 0.91.
     assert selectable_presets(0.89) == {"Qwen 4 Lite"}
-    assert selectable_presets(0.90) == {"Qwen 4 Lite", "Mistral Nano"}
+    assert selectable_presets(0.90) == {"Qwen 4 Lite"}
+    assert selectable_presets(0.91) == {"Qwen 4 Lite", "Mistral Nano"}
     assert "Qwen 4 Lite" not in selectable_presets(0.95)
     assert "Nemotron Lightning" not in selectable_presets(0.89)
     assert "Nemotron Lightning" not in selectable_presets(0.90)
+    assert "Nemotron Lightning" not in selectable_presets(0.91)
     # The nsfw needs ride the 18+ gate: Qwen wins only through an nsfw
     # need, Qwen Max keeps a clean path (the coding, reasoning, and
     # thorough answers trio it alone carries), and Aion reads over the cost
@@ -1095,11 +1098,11 @@ def test_negative_traits_name_the_quirks_of_the_entry() -> None:
 def test_the_default_model_rides_the_best_value_preset() -> None:
     # The value pick is the enabled preset with the best intelligence
     # index a dollar of workload cost buys, computed from the live catalog:
-    # Mistral Nano leads today (34 over 0.954), Qwen 4 Lite follows (24
-    # over 0.78), Mistral Flash comes third (37 over 1.908).
+    # Qwen 4 Lite leads (24 over 0.78), Mistral Nano follows (34 over
+    # 1.908), DeepSeek Flash comes third (40 over 2.895).
     # A preset without a score stays out of the contest.
-    assert best_value_preset() == "Mistral Nano"
-    assert VeniceApiProvider().default_model() == "Mistral Nano"
+    assert best_value_preset() == "Qwen 4 Lite"
+    assert VeniceApiProvider().default_model() == "Qwen 4 Lite"
 
 
 def test_the_automatic_selection_stays_under_the_cost_ceiling() -> None:
@@ -1245,11 +1248,11 @@ def test_the_nemotron_presets_sit_in_price_order() -> None:
     payload = provider.extra_payload(7, "Nemotron Lightning")
     assert payload["model"] == "nvidia-nemotron-3-5-lightning-30b-a3b"
     assert payload["max_tokens"] == 32768
-    # The overload ladder keeps its shape around the preset: the Mistral 5
-    # pair sits on both sides of it.
-    assert provider.preset_fallback("qwen-4-35b-a3b") == "Mistral Nano"
-    assert provider.preset_fallback("mistral-5-nano") == "Nemotron Lightning"
-    assert provider.preset_fallback("nvidia-nemotron-3-5-lightning-30b-a3b") == "Mistral Flash"
+    # The overload ladder keeps its shape around the preset: Qwen 4 Lite
+    # sits under it, and Mistral Nano and MiMo over it.
+    assert provider.preset_fallback("qwen-4-35b-a3b") == "Nemotron Lightning"
+    assert provider.preset_fallback("nvidia-nemotron-3-5-lightning-30b-a3b") == "Mistral Nano"
+    assert provider.preset_fallback("mistral-5-nano") == "MiMo"
 
 
 def test_the_gemma_preset_carries_no_18_plus_variant() -> None:

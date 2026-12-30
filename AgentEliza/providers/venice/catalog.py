@@ -346,7 +346,7 @@ VENICE_FIXED_TOOLS = (
 )
 # Chat presets: a short display name for the agent and the user, the model id behind it, an optional NSFW variant id for conversations behind the 18+ gate, the capability names the preset provides, and the cost of the preset.
 # The variant carries the same capabilities as the normal id: a model whose capabilities differ joins the catalog under its own preset.
-# Cost: the operating price of the preset model in USD per 1M-token workload (the operating_usd_per_m column of scripts/list_models.py: 12x the input price, plus the output price and 66x the cache-read price, read 2026-12-20).
+# Cost: the operating price of the preset model in USD per 1M-token workload (the operating_usd_per_m column of scripts/list_models.py: 12x the input price, plus the output price and 66x the cache-read price, read 2026-12-30).
 # The decision routing and the overload fallback rank the presets by this price.
 # The catalog order is preference order: the first preset that satisfies a request wins. The short names are the only model handle the agent ever sees.
 # An entry may carry disabled True: the environment tool and the overload fallback skip it, so the agent cannot reach it, while the user commands (setmodel, the providers menu) keep it.
@@ -629,11 +629,10 @@ VENICE_CHAT_PRESETS = {
     # Mistral
   , "Mistral Nano": {
         # Untested on the harness - 1M Ctx. The live spec reads no code flag.
-        # The score over the price reads the best value of the catalog, so the preset takes the seat of the default model.
         # The index score reads the v5.1.1 scale (read 2026-12-25).
         "normal": "mistral-5-nano"  # released Dec 19, 2026
       , "traits": ["long context", "vision", "reasoning"]
-      , "cost": 0.954
+      , "cost": 1.908
       , "intelligence_index": 34
     }
   , "Mistral": {
@@ -647,7 +646,7 @@ VENICE_CHAT_PRESETS = {
         # Untested on the harness - 1M Ctx. The live spec reads no code flag.
         "normal": "mistral-5-flash"  # released Dec 19, 2026
       , "traits": ["long context", "vision", "reasoning"]
-      , "cost": 1.908
+      , "cost": 3.816
       , "intelligence_index": 37
     }
 
@@ -694,7 +693,7 @@ VENICE_CHAT_PRESETS = {
         # The index score reads the v5.1 scale (read 2026-12-20).
         "normal": "hy4"  # released Nov 24, 2026
       , "traits": ["long context", "vision", "coding", "reasoning"]
-      , "cost": 19.10125
+      , "cost": 15.281
       , "intelligence_index": 32
     }
 
