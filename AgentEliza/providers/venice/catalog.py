@@ -21,13 +21,14 @@ VENICE_PROMPT_MAX_CHARS = 7500
 # Order: release date, the most recent first. The first entry is the default model, like the first entry of PROVIDERS is the default provider.
 # Keys: the preset names, the only model handle the agent sees, like the chat presets.
 # A raw model id is not a name and the tool refuses it.
-# Cost: the price in USD of the request the tool sends — the 2K preset on the resolution-tier models (gpt-image-2-5-sunburst at 2K medium),
+# Cost: the price in USD of the request the tool sends — the 2K preset on the resolution-tier models (gpt-image-2-6-sunburst at 2K medium),
 # the flat generation price on the rest, the default 1K tier when a model prices by tier and the tool sends no resolution.
 # Source: the live model list (GET /models?type=image needs no key).
 # Image models price per image, not per million tokens.
 # The comment on each entry names the release date (the created field of the live list).
 VENICE_IMAGE_MODELS = {
-    "Muse": {"model": "muse-image-2", "traits": [], "cost": 0.02}  # released Dec 16, 2026
+    "Qwen": {"model": "qwen-image-3-5", "traits": ["uncensored"], "cost": 0.03}  # released Dec 29, 2026
+  , "Muse": {"model": "muse-image-2", "traits": [], "cost": 0.02}  # released Dec 16, 2026
   , "Nano Banana": {"model": "nano-banana-3", "traits": [], "cost": 0.14}  # released Dec 7, 2026
   , "Flux": {"model": "flux-3-1-image", "traits": [], "cost": 0.07}  # released Dec 3, 2026
   , "Ideogram": {"model": "ideogram-v4-6", "traits": [], "cost": 0.08}  # released Nov 19, 2026
@@ -38,7 +39,6 @@ VENICE_IMAGE_MODELS = {
   , "GPT Image": {"model": "gpt-image-2-6-sunburst", "traits": [], "cost": 0.13}  # released Nov 4, 2026
   , "Krea": {"model": "krea-3", "traits": [], "cost": 0.08}  # released Nov 1, 2026
   , "Grok": {"model": "grok-imagine-image-2-0", "traits": ["copyrighted_material"], "cost": 0.10}  # released Aug 10, 2026
-  , "Qwen": {"model": "qwen-image-3-pro", "traits": ["uncensored"], "cost": 0.09}  # released Jul 15, 2026
   , "Luma": {"model": "luma-uni-1-max", "traits": [], "cost": 0.12}  # released Jun 16, 2026
   , "Wan": {"model": "wan-2-7-pro-text-to-image", "traits": [], "cost": 0.09375}  # released Mar 31, 2026
   , "Lustify": {"model": "lustify-v8", "traits": ["uncensored"], "cost": 0.01}  # released Mar 29, 2026
@@ -55,7 +55,8 @@ VENICE_IMAGE_MODELS = {
 # An entry may sit above the endpoint-wide VENICE_PROMPT_MAX_CHARS: the model accepts the longer prompt, so its entry lifts the cap.
 # An id missing here keeps the endpoint-wide fallback.
 VENICE_IMAGE_PROMPT_LIMITS = {
-    "muse-image-2": 10000
+    "qwen-image-3-5": 10000
+  , "muse-image-2": 10000
   , "nano-banana-3": 32768
   , "flux-3-1-image": 32000
   , "ideogram-v4-6": 10000
@@ -66,7 +67,6 @@ VENICE_IMAGE_PROMPT_LIMITS = {
   , "gpt-image-2-6-sunburst": 10000
   , "krea-3": 10000
   , "grok-imagine-image-2-0": 7500
-  , "qwen-image-3-pro": 10000
   , "luma-uni-1-max": 6000
   , "wan-2-7-pro-text-to-image": 3000
   , "lustify-v8": 1500
@@ -76,6 +76,7 @@ VENICE_IMAGE_PROMPT_LIMITS = {
   , "z-image-turbo": 7500
   , "venice-sd35": 1500
   , "wai-Illustrious": 1500
+  , "qwen-image-3-5-edit": 10000
   , "muse-image-2-edit": 10000
   , "nano-banana-3-edit": 32768
   , "flux-3-1-image-edit": 32000
@@ -86,7 +87,6 @@ VENICE_IMAGE_PROMPT_LIMITS = {
   , "gpt-image-2-6-sunburst-edit": 10000
   , "krea-3-edit": 10000
   , "grok-imagine-image-2-0-edit": 7500
-  , "qwen-image-3-pro-edit": 10000
   , "luma-uni-1-edit": 6000
   , "wan-2-7-pro-edit": 5000
   , "firered-image-edit": 1500
@@ -98,7 +98,8 @@ VENICE_IMAGE_PROMPT_LIMITS = {
 # The rest take the aspect ratio as-is.
 # The tool description reports the dialect beside the traits of each model, so the agent knows which parameters apply.
 VENICE_IMAGE_DIALECTS = {
-    "muse-image-2": "resolution"
+    "qwen-image-3-5": "resolution"
+  , "muse-image-2": "resolution"
   , "nano-banana-3": "resolution"
   , "flux-3-1-image": "resolution"
   , "ideogram-v4-6": "resolution"
@@ -109,7 +110,6 @@ VENICE_IMAGE_DIALECTS = {
   , "gpt-image-2-6-sunburst": "resolution"
   , "krea-3": "resolution"
   , "grok-imagine-image-2-0": "resolution"
-  , "qwen-image-3-pro": "resolution"
   , "luma-uni-1-max": "ratio"
   , "wan-2-7-pro-text-to-image": "ratio"
   , "lustify-v8": "pixel"
@@ -163,12 +163,13 @@ VENICE_BACKGROUND_COST = 0.03
 # Each entry holds the model id behind its name, its capability traits (plain names), and its real cost in USD per edit.
 # The comment on each entry names the release date (the created field of the live list).
 # The max_images key holds the input-image ceiling of the compositing models (constraints.maxInputImages of the live list, read 2026-09-19),
-# and None marks a model the live list caps not (the grok, qwen, and firered families).
+# and None marks a model the live list caps not (the grok and firered families).
 # A model with no max_images key composites no extra image (constraints.combineImages false, luma-uni-1-edit).
 # The extra images ride the multi-edit endpoint, one request with the whole image array.
 # An extra image can bill on its own (pricing.inputImages of the live list): every image past the included count pays the additional price.
 VENICE_EDIT_MODELS = {
-    "Muse": {"model": "muse-image-2-edit", "traits": [], "cost": 0.02, "max_images": 10}  # released Dec 16, 2026
+    "Qwen": {"model": "qwen-image-3-5-edit", "traits": ["uncensored"], "cost": 0.03, "max_images": 10}  # released Dec 29, 2026
+  , "Muse": {"model": "muse-image-2-edit", "traits": [], "cost": 0.02, "max_images": 10}  # released Dec 16, 2026
   , "Nano Banana": {"model": "nano-banana-3-edit", "traits": [], "cost": 0.15, "max_images": 14}  # released Dec 7, 2026
   , "Flux": {"model": "flux-3-1-image-edit", "traits": [], "cost": 0.07, "max_images": 10}  # released Dec 3, 2026
   , "Kling": {"model": "kling-v4-image-edit", "traits": [], "cost": 0.08, "max_images": 10}  # released Nov 16, 2026
@@ -178,7 +179,6 @@ VENICE_EDIT_MODELS = {
   , "GPT Image": {"model": "gpt-image-2-6-sunburst-edit", "traits": [], "cost": 0.16, "max_images": 6}  # released Nov 4, 2026
   , "Krea": {"model": "krea-3-edit", "traits": [], "cost": 0.10, "max_images": 8}  # released Nov 1, 2026
   , "Grok": {"model": "grok-imagine-image-2-0-edit", "traits": [], "cost": 0.10, "max_images": None}  # released Aug 10, 2026
-  , "Qwen": {"model": "qwen-image-3-pro-edit", "traits": [], "cost": 0.09, "max_images": None}  # released Jul 15, 2026
   , "Luma": {"model": "luma-uni-1-edit", "traits": [], "cost": 0.06}  # released Jun 16, 2026
   , "Wan": {"model": "wan-2-7-pro-edit", "traits": [], "cost": 0.094, "max_images": 6}  # released Apr 22, 2026
   , "FireRed": {"model": "firered-image-edit", "traits": [], "cost": 0.04, "max_images": None}  # released Mar 24, 2026
@@ -187,7 +187,8 @@ VENICE_EDIT_MODELS = {
 # A model outside the quality set renders at its default quality.
 # The set holds model ids: the handler resolves a preset name to its entry before it reads the set.
 VENICE_EDIT_TIER_MODELS = {
-    "muse-image-2-edit"
+    "qwen-image-3-5-edit"
+  , "muse-image-2-edit"
   , "nano-banana-3-edit"
   , "flux-3-1-image-edit"
   , "kling-v4-image-edit"
@@ -196,7 +197,6 @@ VENICE_EDIT_TIER_MODELS = {
   , "minimax-h3-image-edit"
   , "gpt-image-2-6-sunburst-edit"
   , "grok-imagine-image-2-0-edit"
-  , "qwen-image-3-pro-edit"
   , "krea-3-edit"
 }
 # The edit models that render below the 2K preset: an id here renders at its mapped resolution instead.
@@ -346,7 +346,7 @@ VENICE_FIXED_TOOLS = (
 )
 # Chat presets: a short display name for the agent and the user, the model id behind it, an optional NSFW variant id for conversations behind the 18+ gate, the capability names the preset provides, and the cost of the preset.
 # The variant carries the same capabilities as the normal id: a model whose capabilities differ joins the catalog under its own preset.
-# Cost: the operating price of the preset model in USD per 1M-token workload (the operating_usd_per_m column of scripts/list_models.py: 12x the input price, plus the output price and 66x the cache-read price, read 2026-12-30).
+# Cost: the operating price of the preset model in USD per 1M-token workload (the operating_usd_per_m column of scripts/list_models.py: 12x the input price, plus the output price and 66x the cache-read price, read 2027-01-02).
 # The decision routing and the overload fallback rank the presets by this price.
 # The catalog order is preference order: the first preset that satisfies a request wins. The short names are the only model handle the agent ever sees.
 # An entry may carry disabled True: the environment tool and the overload fallback skip it, so the agent cannot reach it, while the user commands (setmodel, the providers menu) keep it.
@@ -409,7 +409,7 @@ VENICE_CHAT_PRESETS = {
         # The leaderboard holds no row for the model.
         "normal": "gemini-3-8-flash"  # released Sep 2, 2026
       , "traits": ["vision", "long context", "imagination", "concise answers"]
-      , "cost": 22.125
+      , "cost": 44.25
       , "intelligence_index": 31
       , "mcp": False
       , "vision_images": 1  # the live spec reads supportsMultipleImages false (read 2026-12-06): one image rides a request

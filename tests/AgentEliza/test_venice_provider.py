@@ -151,22 +151,24 @@ def test_preset_fallback_steps_onto_a_smaller_window() -> None:
     assert VeniceApiProvider().preset_fallback("deepseek-v4-pro-0813") == "Gemini Helium"
     assert VeniceApiProvider().preset_fallback("z-ai-glm-5-3") == "Qwen 4 Lite"
     assert VeniceApiProvider().preset_fallback("aion-labs-aion-3-5") == "Qwen 4 Lite"
-    # Hydrogen holds its ladder place under Qwen Max. Grok, Neon, Carbon, and
-    # Aion read over the cost ceiling: an overloaded session on one moves to
-    # the cheapest enabled preset.
-    assert VeniceApiProvider().preset_fallback("gemini-4-hydrogen") == "Qwen Max"
+    # Hydrogen steps up to Gemini since its price doubled, and Gemini onto Qwen
+    # Max. Grok, Neon, Carbon, and Aion read over the cost ceiling: an
+    # overloaded session on one moves to the cheapest enabled preset.
+    assert VeniceApiProvider().preset_fallback("gemini-4-hydrogen") == "Gemini"
+    assert VeniceApiProvider().preset_fallback("gemini-3-8-flash") == "Qwen Max"
     assert VeniceApiProvider().preset_fallback("grok-4-7") == "Qwen 4 Lite"
     assert VeniceApiProvider().preset_fallback("gemini-4-neon") == "Qwen 4 Lite"
     assert VeniceApiProvider().preset_fallback("gemini-4-carbon") == "Qwen 4 Lite"
     # Qwen at its halved price steps onto Kimi Flash, and Muse Glimmer, Hy4,
-    # Ergo, and MiniMax hold the ladder places in price order up to Gemini.
+    # Ergo, and MiniMax hold the ladder places in price order up to DeepSeek
+    # Pro. Gemini follows DeepSeek Pro at its doubled price.
     assert VeniceApiProvider().preset_fallback("z-ai-glm-5-3-flash") == "Qwen"
     assert VeniceApiProvider().preset_fallback("qwen-3-8-27b") == "Kimi Flash"
     assert VeniceApiProvider().preset_fallback("kimi-k3-2-flash") == "Muse Glimmer"
     assert VeniceApiProvider().preset_fallback("muse-glimmer-1-5") == "Hy4"
     assert VeniceApiProvider().preset_fallback("hy4") == "Ergo"
     assert VeniceApiProvider().preset_fallback("amazon-ergo-1-0") == "MiniMax"
-    assert VeniceApiProvider().preset_fallback("minimax-m4") == "Gemini"
+    assert VeniceApiProvider().preset_fallback("minimax-m4") == "DeepSeek Pro"
 
 
 def test_the_aion_pair_reads_no_images() -> None:
@@ -555,7 +557,8 @@ def test_the_edit_model_enum_names_the_compositing_models() -> None:
     # Luma (no compositing) stays out of it.
     compositing = [name for name, entry in VENICE_EDIT_MODELS.items() if "max_images" in entry]
     assert f"Composites extra images: {', '.join(compositing)}." in description
-    assert "Uncensored: Seedream." in description
+    # The Qwen and Seedream editors carry the uncensored flag of the live list.
+    assert "Uncensored: Qwen, Seedream." in description
 
 
 async def test_the_background_remove_tool_passes_the_url_or_the_bytes() -> None:
